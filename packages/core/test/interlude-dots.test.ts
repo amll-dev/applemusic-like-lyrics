@@ -604,3 +604,59 @@ describe("InterludeDotsBase - Edge Cases and Robustness", () => {
 		expect(snapshot?.dotOpacities).toEqual([0, 0, 0]);
 	});
 });
+
+describe("InterludeDotsBase - Interrupting the Fade-out", () => {
+	const HIDDEN = {
+		isActive: false,
+		dotOpacities: [0, 0, 0],
+		scale: 1,
+		opacity: 0,
+	};
+
+	function fadingDots(): TestInterludeDots {
+		const dots = new TestInterludeDots();
+		dots.setInterlude(range(0, 10000), time(0), false, -1);
+		dots.update(dur(2000));
+		dots.clearInterlude();
+		dots.update(dur(75));
+
+		const fadeFrame = dots.lastRender()?.snapshot;
+		expect(fadeFrame?.isActive).toBe(true);
+		expect(fadeFrame?.opacity).toBeGreaterThan(0);
+		return dots;
+	}
+
+	it("hides the dots when cleared immediately mid-fade", () => {
+		const dots = fadingDots();
+
+		dots.clearInterlude(true);
+		expect(dots.lastRender()?.snapshot).toEqual(HIDDEN);
+
+		dots.clearRenderHistory();
+		dots.update(dur(100));
+		expect(dots.rendered).toHaveLength(0);
+	});
+
+	it("hides the dots when a seek mid-fade lands on a tail too short to perform", () => {
+		const dots = fadingDots();
+
+		const canDisplay = dots.setInterlude(range(0, 10000), time(8500), true, 0);
+		expect(canDisplay).toBe(false);
+		expect(dots.lastRender()?.snapshot).toEqual(HIDDEN);
+
+		dots.clearRenderHistory();
+		dots.update(dur(100));
+		expect(dots.rendered).toHaveLength(0);
+	});
+
+	it("restarts the performance when a seek mid-fade lands on a playable interlude", () => {
+		const dots = fadingDots();
+
+		const canDisplay = dots.setInterlude(range(0, 10000), time(3000), true, 0);
+		expect(canDisplay).toBe(true);
+
+		dots.clearRenderHistory();
+		dots.update(dur(16));
+		expect(dots.lastRender()?.snapshot.isActive).toBe(true);
+	});
+});
