@@ -95,12 +95,12 @@ export class Spring {
 		const delaySecs = Duration.asSecsF64(delay);
 		if (delaySecs > 0) {
 			this.queueParams = {
-				...(this.queuePosition ?? {}),
+				...(this.queueParams ?? {}),
 				...params,
 				time: delaySecs,
 			};
 		} else {
-			this.queuePosition = undefined;
+			this.queueParams = undefined;
 			this.params = {
 				...this.params,
 				...params,
