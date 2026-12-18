@@ -12,7 +12,6 @@ function makeSnapshot(over: Partial<TimelineSnapshot> = {}): TimelineSnapshot {
 		highlightedGroups: new Set(),
 		scrollToIndex: 0,
 		isEndOfSong: false,
-		isFocusOnInterlude: false,
 		...over,
 	};
 }
@@ -89,26 +88,11 @@ describe("FocusController", () => {
 			const snapshot = makeSnapshot({
 				scrollToIndex: 5,
 				activeInterlude: makeInterlude(4),
-				isFocusOnInterlude: true,
 			});
 
 			expect(focus.resolve(snapshot, 10, FOLLOWING)).toEqual({
 				type: "interlude",
 				anchorIndex: 4,
-			});
-		});
-
-		it("aligns to line when hitting interlude but focus is not on interlude", () => {
-			const focus = new FocusController();
-			const snapshot = makeSnapshot({
-				scrollToIndex: 5,
-				activeInterlude: makeInterlude(4),
-				isFocusOnInterlude: false,
-			});
-
-			expect(focus.resolve(snapshot, 10, FOLLOWING)).toEqual({
-				type: "line",
-				index: 5,
 			});
 		});
 
@@ -187,17 +171,12 @@ describe("FocusController", () => {
 			const focus = new FocusController();
 			const activeInterlude = makeInterlude(4);
 
-			focus.resolve(
-				makeSnapshot({ activeInterlude, isFocusOnInterlude: true }),
-				10,
-				FOLLOWING,
-			);
+			focus.resolve(makeSnapshot({ activeInterlude }), 10, FOLLOWING);
 
 			const frozen = focus.resolve(
 				makeSnapshot({
 					scrollToIndex: 5,
 					activeInterlude,
-					isFocusOnInterlude: true,
 				}),
 				10,
 				SUSPENDED,
@@ -211,7 +190,6 @@ describe("FocusController", () => {
 			focus.resolve(
 				makeSnapshot({
 					activeInterlude: makeInterlude(4),
-					isFocusOnInterlude: true,
 				}),
 				10,
 				FOLLOWING,
@@ -238,7 +216,6 @@ describe("FocusController", () => {
 			focus.resolve(
 				makeSnapshot({
 					activeInterlude: makeInterlude(8),
-					isFocusOnInterlude: true,
 				}),
 				10,
 				FOLLOWING,
@@ -278,7 +255,6 @@ describe("FocusController", () => {
 				highlightedGroups: new Set<number>(),
 				scrollToIndex: 2,
 				isEndOfSong: false,
-				isFocusOnInterlude: true,
 				activeInterlude: {
 					startTime: 5000,
 					endTime: 8000,
@@ -309,7 +285,6 @@ describe("FocusController", () => {
 				highlightedGroups: new Set<number>(),
 				scrollToIndex: 1,
 				isEndOfSong: false,
-				isFocusOnInterlude: true,
 				activeInterlude: {
 					startTime: 3000,
 					endTime: 6000,

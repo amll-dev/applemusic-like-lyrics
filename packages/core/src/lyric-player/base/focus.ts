@@ -76,9 +76,7 @@ export class FocusController {
 
 			case "interlude": {
 				const isInterludeActive =
-					snapshot.isFocusOnInterlude &&
-					!!snapshot.activeInterlude &&
-					flags.canDisplayInterlude;
+					!!snapshot.activeInterlude && flags.canDisplayInterlude;
 
 				// 离开间奏区间或间奏不可显示时，将冻结目标移动至间奏后的下一行歌词
 				if (!isInterludeActive) {
@@ -104,7 +102,7 @@ export class FocusController {
 		flags: FocusResolveFlags,
 	): FocalTarget {
 		// 处于间奏区间且需聚焦间奏点
-		if (snapshot.isFocusOnInterlude && snapshot.activeInterlude) {
+		if (snapshot.activeInterlude) {
 			// 若间奏不可显示，焦点顺延至下一行待唱歌词
 			if (!flags.canDisplayInterlude) {
 				return {

@@ -71,7 +71,7 @@ export interface TimelineSnapshot {
 	 * 取值始终落在 `[0, 歌词行数 - 1]` 内，没有歌词时为 `0`，因此可以直接用于索引
 	 *
 	 * @remarks
-	 * 仅在 {@link isFocusOnInterlude} 为 `false` 时有效
+	 * 仅在 {@link activeInterlude} 不存在时有效
 	 *
 	 * 间奏期间此值仍然指向间奏前的那一组歌词，此时应当改为对齐 {@link activeInterlude} 的间奏点
 	 */
@@ -98,11 +98,6 @@ export interface TimelineSnapshot {
 	 * 当前命中的间奏区间数据
 	 */
 	readonly activeInterlude?: PlayerInterlude;
-
-	/**
-	 * 当前是否应当聚焦在间奏点上
-	 */
-	readonly isFocusOnInterlude: boolean;
 }
 
 /**
@@ -128,23 +123,6 @@ export interface TimelineDiff {
 	 * 以及在非触摸状态下重置滚动坐标系
 	 */
 	readonly isTimeJumped: boolean;
-
-	/**
-	 * 在当前时间进度下，最新被命中的、正在播放的歌词索引列表
-	 *
-	 * 用于通知 UI 哪些歌词行开始播放了
-	 */
-	readonly addedPlaying: ReadonlyArray<number>;
-
-	/**
-	 * 在当前时间进度下，刚刚脱离正在播放状态的歌词索引列表，
-	 * 即上一帧还在播放、但本帧已不再命中其 `[startTime, endTime)` 的歌词行
-	 *
-	 * 正常播放时是时间越过了 `endTime`，跳转时也可能是跳到了 `startTime` 之前
-	 *
-	 * 用于通知 UI 侧哪些歌词行已结束，后续可能会转入高亮行以保持高亮状态
-	 */
-	readonly removedPlaying: ReadonlyArray<number>;
 
 	/**
 	 * 在当前帧中，需要变成高亮行的歌词索引列表
@@ -214,7 +192,6 @@ export class TimelineController {
 	private nextHighlightedSet: Set<number> = new Set();
 
 	private addedPlayingIds: number[] = [];
-	private removedPlayingIds: number[] = [];
 	private addedHighlightedIds: number[] = [];
 	private removedHighlightedIds: number[] = [];
 	private expiredHighlightedIds: number[] = [];
@@ -227,14 +204,11 @@ export class TimelineController {
 		latestHighlightedIndex: undefined,
 		isEndOfSong: false,
 		activeInterlude: undefined,
-		isFocusOnInterlude: false,
 	};
 
 	private readonly diff: Mutable<TimelineDiff> = {
 		hasChanged: false,
 		isTimeJumped: false,
-		addedPlaying: this.addedPlayingIds,
-		removedPlaying: this.removedPlayingIds,
 		addedHighlighted: this.addedHighlightedIds,
 		removedHighlighted: this.removedHighlightedIds,
 		isInterludeChanged: false,
@@ -296,12 +270,10 @@ export class TimelineController {
 	 */
 	public sync(time: number, forceSeek = false): TimelineDiff {
 		this.addedPlayingIds.length = 0;
-		this.removedPlayingIds.length = 0;
 		this.addedHighlightedIds.length = 0;
 		this.removedHighlightedIds.length = 0;
 
 		const prevInterlude = this.snapshot.activeInterlude;
-		const prevFocusOnInterlude = this.snapshot.isFocusOnInterlude;
 		const prevScrollToIndex = this.snapshot.scrollToIndex;
 		const prevEndOfSong = this.snapshot.isEndOfSong;
 
@@ -333,22 +305,16 @@ export class TimelineController {
 			this.flushAllHighlighted();
 		}
 
-		this.updateInterludeFocus(activeInterlude);
-
 		const isInterludeChanged = prevInterlude !== activeInterlude;
-		const isFocusChanged =
-			prevFocusOnInterlude !== this.snapshot.isFocusOnInterlude;
 		const isScrollToChanged = prevScrollToIndex !== this.snapshot.scrollToIndex;
 		const isEndOfSongChanged = isPastLastLine !== prevEndOfSong;
 
 		const hasChanged =
 			isJump ||
 			this.addedPlayingIds.length > 0 ||
-			this.removedPlayingIds.length > 0 ||
 			this.addedHighlightedIds.length > 0 ||
 			this.removedHighlightedIds.length > 0 ||
 			isInterludeChanged ||
-			isFocusChanged ||
 			isScrollToChanged ||
 			isEndOfSongChanged;
 
@@ -392,7 +358,6 @@ export class TimelineController {
 			const bound = this.lyricBounds[lastPlayingId];
 			if (!bound || time < bound.startTime || bound.endTime <= time) {
 				this.playingGroupsSet.delete(lastPlayingId);
-				this.removedPlayingIds.push(lastPlayingId);
 			}
 		}
 
@@ -552,7 +517,6 @@ export class TimelineController {
 		for (const id of this.playingGroupsSet) {
 			if (!this.nextPlayingSet.has(id)) {
 				this.playingGroupsSet.delete(id);
-				this.removedPlayingIds.push(id);
 			}
 		}
 		for (const id of this.nextPlayingSet) {
@@ -684,18 +648,6 @@ export class TimelineController {
 	}
 
 	/**
-	 * 根据间奏命中情况和当前高亮状态推导是否应当聚焦间奏点
-	 *
-	 * 处于间奏区域且没有任何歌词高亮时聚焦间奏点，否则交还给歌词行
-	 *
-	 * @param activeInterlude 当前命中的间奏区间
-	 */
-	private updateInterludeFocus(activeInterlude?: PlayerInterlude): void {
-		this.snapshot.isFocusOnInterlude =
-			!!activeInterlude && this.highlightedGroupsSet.size === 0;
-	}
-
-	/**
 	 * 清空全部推导状态，回到时间原点
 	 */
 	private reset(): void {
@@ -712,6 +664,5 @@ export class TimelineController {
 		this.snapshot.latestHighlightedIndex = undefined;
 		this.snapshot.isEndOfSong = false;
 		this.snapshot.activeInterlude = undefined;
-		this.snapshot.isFocusOnInterlude = false;
 	}
 }

@@ -585,8 +585,8 @@ export abstract class LyricPlayerBase
 	 * @param isSeek 这次进度变化是否为跳转
 	 */
 	private syncTime(mediaTime: number, isSeek: boolean): void {
-		const wasFocusOnInterlude =
-			this.timelineController.getSnapshot().isFocusOnInterlude;
+		const wasInInterlude =
+			this.timelineController.getSnapshot().activeInterlude !== undefined;
 		const diff = this.timelineController.sync(mediaTime, isSeek);
 
 		// 间奏播放时，时间线没有任何差异，calcLayout 与 setInterlude 不会执行，
@@ -621,9 +621,8 @@ export abstract class LyricPlayerBase
 				this.resetScroll();
 			}
 		} else if (
-			(diff.isScrollToChanged || wasFocusOnInterlude) &&
-			!snapshot.isFocusOnInterlude &&
-			snapshot.playingGroups.has(snapshot.scrollToIndex) &&
+			(diff.isScrollToChanged || wasInInterlude) &&
+			!snapshot.activeInterlude &&
 			this.scrollState.isAutoAlignSuspended &&
 			this.scrollEngine.canResumeAutoAlign &&
 			this.currentLyricGroups[snapshot.scrollToIndex]?.isInRenderRange(false)
