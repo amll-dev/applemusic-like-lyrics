@@ -224,6 +224,40 @@ export interface LyricPlayerRef {
 	wrapperEl: Readonly<ShallowRef<HTMLDivElement | null>>;
 }
 
+interface LyricPlayerHotRegistry {
+	remounters: Set<(createPlayer: () => CoreLyricPlayer) => void>;
+	/** 每次重新求值绑定模块时刷新，旧实例通过它创建新模块中的核心类。 */
+	createPlayer: () => CoreLyricPlayer;
+}
+
+const hotRegistryKey = Symbol.for(
+	"@applemusic-like-lyrics/vue/lyric-player-hmr",
+);
+const globalScope = globalThis as unknown as Record<
+	symbol,
+	LyricPlayerHotRegistry | undefined
+>;
+const hotRegistry = (globalScope[hotRegistryKey] ??= {
+	remounters: new Set(),
+	createPlayer: () => new CoreLyricPlayer(),
+});
+hotRegistry.createPlayer = () => new CoreLyricPlayer();
+
+interface LyricPlayerHotContext {
+	accept(callback: () => void): void;
+}
+
+const hotContext = (import.meta as ImportMeta & { hot?: LyricPlayerHotContext })
+	.hot;
+if (hotContext) {
+	hotContext.accept(() => {
+		// 旧核心实例先 dispose；工厂来自刚求值的新模块，再挂载到原 wrapper。
+		for (const remount of [...hotRegistry.remounters]) {
+			remount(hotRegistry.createPlayer);
+		}
+	});
+}
+
 export const LyricPlayer = defineComponent({
 	name: "LyricPlayer",
 	props: lyricPlayerProps,
@@ -241,28 +275,41 @@ export const LyricPlayer = defineComponent({
 		const lineContextMenuHandler = (e: Event) =>
 			emit("lineContextmenu", e as LyricLineMouseEvent);
 
-		onMounted(() => {
+		const attachPlayer = (createPlayer: () => CoreLyricPlayer) => {
 			const wrapper = wrapperRef.value;
-			if (wrapper) {
-				playerRef.value = new CoreLyricPlayer();
-				wrapper.appendChild(playerRef.value.getElement());
-				playerRef.value.addEventListener("line-click", lineClickHandler);
-				playerRef.value.addEventListener(
-					"line-contextmenu",
-					lineContextMenuHandler,
-				);
-			}
+			if (!wrapper) return;
+			const player = createPlayer();
+			playerRef.value = player;
+			wrapper.appendChild(player.getElement());
+			player.addEventListener("line-click", lineClickHandler);
+			player.addEventListener("line-contextmenu", lineContextMenuHandler);
+		};
+
+		const detachPlayer = () => {
+			const player = playerRef.value;
+			if (!player) return;
+			playerRef.value = undefined;
+			player.removeEventListener("line-click", lineClickHandler);
+			player.removeEventListener("line-contextmenu", lineContextMenuHandler);
+			player.dispose();
+		};
+
+		let remountPlayer:
+			| ((createPlayer: () => CoreLyricPlayer) => void)
+			| undefined;
+		onMounted(() => {
+			if (!wrapperRef.value) return;
+			attachPlayer(() => new CoreLyricPlayer());
+			remountPlayer = (createPlayer) => {
+				detachPlayer();
+				attachPlayer(createPlayer);
+			};
+			hotRegistry.remounters.add(remountPlayer);
 		});
 
 		onUnmounted(() => {
-			if (playerRef.value) {
-				playerRef.value.removeEventListener("line-click", lineClickHandler);
-				playerRef.value.removeEventListener(
-					"line-contextmenu",
-					lineContextMenuHandler,
-				);
-				playerRef.value.dispose();
-			}
+			if (remountPlayer) hotRegistry.remounters.delete(remountPlayer);
+			detachPlayer();
 		});
 
 		watchEffect((onCleanup) => {

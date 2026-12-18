@@ -24,6 +24,12 @@ import {
 import { createPortal } from "react-dom";
 
 /**
+ * 每次模块热替换都会得到新的标记。React Fast Refresh 会保留组件 Hook 状态，
+ * 把标记放入挂载 Effect 的依赖后可以强制旧核心实例先 dispose，再用新模块代码重建。
+ */
+const HMR_MOUNT_TOKEN = {};
+
+/**
  * 歌词播放组件的属性
  */
 export interface LyricPlayerProps {
@@ -227,7 +233,7 @@ export const LyricPlayer: ForwardRefExoticComponent<
 				newPlayer?.dispose();
 				setCorePlayer(undefined);
 			};
-		}, [lyricPlayer]);
+		}, [lyricPlayer, HMR_MOUNT_TOKEN]);
 
 		useLayoutEffect(() => {
 			if (!corePlayer) return;
