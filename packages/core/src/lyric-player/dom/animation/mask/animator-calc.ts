@@ -32,10 +32,13 @@ export class CalcMaskAnimator implements LineMaskAnimator {
 			);
 			const totalAspectStr = `${totalAspect * 100}% 100%`;
 
+			// 行程必须覆盖整个渐变遮罩：从右侧完全在元素外（-totalWidth）移动到 0。
+			// 少算 padding/fade 会让首字预先点亮、末字永远停在渐变尾部。
 			const duration = Math.max(Math.abs(endTime - startTime), 1);
-			const speed = textWidth / duration;
-			const startPos = paddingLeft - totalWordWidth - fadeWidth / 2;
-			const minOffset = -totalWordWidth - fadeWidth;
+			const totalWidth = totalWordWidth + fadeWidth;
+			const speed = totalWidth / duration;
+			const minOffset = -totalWidth;
+			const startPos = minOffset;
 
 			const maskPos = `clamp(${minOffset}px, ${startPos}px + (var(--amll-player-time) - ${startTime}) * ${speed}px, 0px) 0px`;
 

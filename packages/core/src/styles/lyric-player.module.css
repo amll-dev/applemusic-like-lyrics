@@ -56,6 +56,35 @@
 	}
 }
 
+/*
+ * 歌词叶子直接挂在播放器下。位置由 JS 写入独立的 translate，缩放由 scale 写入，
+ * 这里只声明静态盒模型；没有任何逐组 wrapper 参与文档流或设置子项宽度。
+ */
+.lyricLine.lyricLineLeaf {
+	position: absolute;
+	top: 0;
+	left: calc(var(--lyric-line-padding-x) - 0.2em);
+	width: calc(100% - var(--lyric-line-padding-x) * 2);
+	min-width: 0;
+	max-width: none;
+	margin: 0;
+	border-radius: 0.25em;
+	will-change: translate, scale, opacity, filter;
+	transition:
+		opacity 0.4s ease,
+		filter 0.4s ease,
+		background-color 0.25s ease,
+		scale 0.5s;
+
+	&:hover {
+		background-color: var(--amll-lp-hover-bg-color, #fff1);
+	}
+
+	&:active {
+		background-color: var(--amll-lp-hover-bg-color, #ffffff05);
+	}
+}
+
 .lyricDuetLine {
 	text-align: right;
 	transform-origin: right;
@@ -139,15 +168,19 @@
 	font-size: max(calc(1em * var(--amll-lp-bg-line-scale, 0.7)), 10px);
 	transition:
 		background-color 0.25s,
-		box-shadow 0.25s;
+		box-shadow 0.25s,
+		opacity 0.3s ease,
+		filter 0.4s ease;
 
 	.lyricMainLine {
 		padding: 1.2em 1em;
 	}
+}
 
-	&.active {
-		opacity: 0.4;
-	}
+/* 背景人声滑出后的终态隐藏；淡出过程仍保持可见以完成透明度过渡。 */
+.bgLineHidden {
+	visibility: hidden;
+	pointer-events: none;
 }
 
 .lyricMainLineBright,
@@ -215,46 +248,6 @@
 	}
 }
 
-.bgWrapper {
-	position: absolute;
-	top: 100%;
-	left: var(--lyric-line-padding-x);
-	z-index: -1;
-	display: flex;
-	flex-direction: column;
-	align-items: inherit;
-	width: calc(100% - var(--lyric-line-padding-x) * 2);
-
-	visibility: visible;
-	pointer-events: auto;
-	opacity: 0;
-	transform-origin: left top;
-	transition: opacity 0.3s ease;
-}
-
-.bgWrapperTop {
-	position: relative;
-	left: 0;
-	width: 100%;
-	top: auto;
-	bottom: auto;
-	transform-origin: left bottom;
-}
-
-.bgWrapperActive {
-	position: relative;
-	left: 0;
-	width: 100%;
-	top: auto;
-	bottom: auto;
-	opacity: 1;
-}
-
-.bgWrapperHidden {
-	visibility: hidden;
-	pointer-events: none;
-}
-
 .interludeDots {
 	position: absolute;
 	left: 0;
@@ -282,7 +275,7 @@
 .disableSpring .lyricLine {
 	transition:
 		filter 0.25s,
-		transform 0.5s,
+		scale 0.5s,
 		background-color 0.25s,
 		box-shadow 0.25s;
 }
@@ -301,15 +294,6 @@
 		--lyric-line-padding-x: 20px;
 	}
 
-	&:not(.playing) .bgWrapper {
-		position: relative;
-		top: auto;
-		bottom: auto;
-		opacity: 1;
-		left: 0;
-		width: 100%;
-	}
-
 	&.hasDuetLine {
 		.lyricLine:not(.lyricDuetLine) {
 			padding-right: 15%;
@@ -317,18 +301,6 @@
 
 		.lyricDuetLine {
 			padding-left: 15%;
-		}
-
-		.isDuetWrapper {
-			align-items: flex-end;
-
-			.bgWrapper {
-				transform-origin: right top;
-			}
-
-			.bgWrapperTop {
-				transform-origin: right bottom;
-			}
 		}
 	}
 }

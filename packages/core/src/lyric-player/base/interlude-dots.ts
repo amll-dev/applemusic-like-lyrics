@@ -238,8 +238,9 @@ export abstract class InterludeDotsBase implements Disposable {
 		}
 
 		if (immediate || !this.playing) {
+			// 淡出中的快照仍然可见；先取消阶段仍必须强制派发一次隐藏帧。
 			this.cancelFadeOut();
-			this.hidePerformance();
+			this.hidePerformance(true);
 			return;
 		}
 
@@ -400,11 +401,10 @@ export abstract class InterludeDotsBase implements Disposable {
 	/**
 	 * 演出被取消时立即隐藏渲染物并清空演出状态
 	 */
-	private hidePerformance(): void {
-		const wasActive = this.phase !== "idle";
+	private hidePerformance(wasVisible = this.phase !== "idle"): void {
 		this.enterIdle();
 
-		if (wasActive) {
+		if (wasVisible) {
 			this.render(HIDDEN_SNAPSHOT, this.left, this.posY.getCurrentPosition());
 		}
 	}

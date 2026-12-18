@@ -81,10 +81,11 @@ export class DomLyricPlayer extends LyricPlayerBase {
 		const target = e.target;
 		if (!(target instanceof Element)) return;
 
-		const groupEl = target.closest(`.${styles.lyricLineWrapper}`);
-		if (!groupEl) return;
+		// 分组只存在于 JS 模型中；事件从扁平的行叶子出发，再映射回逻辑组。
+		const leafEl = target.closest(`.${styles.lyricLineLeaf}`);
+		if (!leafEl) return;
 
-		const group = this.lyricGroupElementMap.get(groupEl);
+		const group = this.lyricGroupElementMap.get(leafEl);
 		if (!group) return;
 
 		const mainLine = group.mainLine;
@@ -185,7 +186,7 @@ export class DomLyricPlayer extends LyricPlayerBase {
 			if (!line.isBG || !currentGroup) {
 				currentGroup = new LyricLineGroup(this, lineEl);
 				this.currentLyricGroups.push(currentGroup);
-				this.lyricGroupElementMap.set(currentGroup.element, currentGroup);
+				this.lyricGroupElementMap.set(lineEl.getElement(), currentGroup);
 			} else {
 				currentGroup.addBgLine(lineEl);
 			}

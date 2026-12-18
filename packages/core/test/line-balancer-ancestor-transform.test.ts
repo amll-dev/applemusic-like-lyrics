@@ -89,4 +89,26 @@ describe("LineBalancer with scaled background ancestors", () => {
 		expect(line.style.transform).toBe("scale(0.97)");
 		expect(main.style.whiteSpace).toBe("normal");
 	});
+
+	it("suppresses and restores individual translate/scale used by flat lyric leaves", () => {
+		const { bg, line, adapter, probe } = fixture();
+		bg.style.transform = "";
+		line.style.transform = "";
+		line.style.scale = "0.97";
+		line.style.translate = "0px 120px";
+		bg.style.scale = "0.8";
+		let observed: string[] = [];
+		adapter.buildChildInfos = () => {
+			observed = [line.style.scale, line.style.translate, bg.style.scale];
+			return {
+				childInfos: [{ width: 600, text: "short line", isSpace: false }],
+				fullText: "short line",
+			};
+		};
+		probe.executeLineBalance(1000, adapter, segmenter);
+		expect(observed).toEqual(["none", "none", "none"]);
+		expect(line.style.scale).toBe("0.97");
+		expect(line.style.translate).toBe("0px 120px");
+		expect(bg.style.scale).toBe("0.8");
+	});
 });

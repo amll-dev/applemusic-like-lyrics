@@ -42,6 +42,7 @@ export abstract class LyricLineBase extends EventTarget implements Disposable {
 			: null;
 
 	abstract getLine(): LyricLine;
+	abstract getElement(): HTMLElement;
 	abstract enable(time?: number, shouldPlay?: boolean): void;
 	abstract disable(): void;
 	abstract resume(): void;

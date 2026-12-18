@@ -153,9 +153,11 @@ export abstract class LyricPlayerBase
 
 	protected layoutCalculator: LayoutCalculator = new LayoutCalculator();
 	private focusController: FocusController = new FocusController();
+	/** 某个组的激活/暂停状态改变了背景人声是否占流，需要按新高度再算一帧。 */
+	private groupHeightRelayoutPending = false;
+	private isRelayingOutGroups = false;
 
 	public currentLyricGroups: LyricLineGroupBase[] = [];
-	lyricGroupSize: WeakMap<LyricLineGroupBase, [number, number]> = new WeakMap();
 	readonly size: [number, number] = [0, 0];
 	protected isPageVisible = true;
 
@@ -170,6 +172,23 @@ export abstract class LyricPlayerBase
 	 */
 	public getLineHeight(index: number): number {
 		return this.layoutCalculator.getLineHeight(index);
+	}
+
+	/**
+	 * DOM 呈现层将组内排版结果上报给布局计算器的唯一入口。
+	 *
+	 * 它只写数值，不读取 DOM；若高度变化，会在当前布局写入完成后重跑一次。
+	 * @internal
+	 */
+	public onGroupLayoutHeightChanged(
+		group: LyricLineGroupBase,
+		height: number,
+	): void {
+		const index = this.lyricGroupIndexMap.get(group);
+		if (index === undefined) return;
+		if (this.layoutCalculator.getLineHeight(index) === height) return;
+		this.layoutCalculator.setLineHeight(index, height);
+		this.groupHeightRelayoutPending = true;
 	}
 
 	/** 是否强制让背景人声行始终后置（即始终在主歌词下方显示，不前置背景人声） */
@@ -233,27 +252,12 @@ export abstract class LyricPlayerBase
 				const groupObj = this.lyricGroupElementMap.get(entry.target);
 				if (groupObj) {
 					const newSize = getEntrySize(entry);
-
-					const isGroupElement = entry.target === groupObj.getElement();
-
-					if (isGroupElement) {
-						const oldSize: [number, number] = this.lyricGroupSize.get(
-							groupObj,
-						) ?? [0, 0];
-
-						if (newSize[0] !== oldSize[0] || newSize[1] !== oldSize[1]) {
-							this.lyricGroupSize.set(groupObj, newSize);
-							groupObj.onLineSizeChange(newSize);
-
-							const index = this.lyricGroupIndexMap.get(groupObj) ?? -1;
-							if (index !== -1) {
-								this.layoutCalculator.setLineHeight(index, newSize[1]);
-							}
-							shouldRelayout = true;
-						}
+					if (entry.target === groupObj.mainLine.getElement()) {
+						groupObj.onMainSizeChange(newSize);
 					} else {
-						groupObj.onBgSizeChange?.(newSize);
+						groupObj.onBgSizeChange(newSize);
 					}
+					shouldRelayout = true;
 				}
 			}
 		}
@@ -699,6 +703,7 @@ export abstract class LyricPlayerBase
 		// 对歌词组进行排序，确保滑动窗口与二分查找算法面对的时间线是严格升序的
 		this.currentLyricGroups.sort((a, b) => a.startTime - b.startTime);
 		for (let i = 0; i < this.currentLyricGroups.length; i++) {
+			this.currentLyricGroups[i].orderIndex = i;
 			this.lyricGroupIndexMap.set(this.currentLyricGroups[i], i);
 		}
 
@@ -928,6 +933,19 @@ export abstract class LyricPlayerBase
 			strategy.snapPosY,
 			delay,
 		);
+
+		// 背景人声是否占流可能在本帧改变；用新高度补算一次，避免递归震荡。
+		if (this.groupHeightRelayoutPending && !this.isRelayingOutGroups) {
+			this.groupHeightRelayoutPending = false;
+			this.isRelayingOutGroups = true;
+			try {
+				this.calcLayout(
+					strategy.resetInterlude ? LayoutReason.ConfigChange : reason,
+				);
+			} finally {
+				this.isRelayingOutGroups = false;
+			}
+		}
 	}
 
 	/**

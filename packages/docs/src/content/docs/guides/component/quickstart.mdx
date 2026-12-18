@@ -134,11 +134,14 @@ function App() {
 	const audioRef = useRef<HTMLAudioElement>(null);
 	const [lyricLines, setLyricLines] = useState<LyricLine[]>([]);
 	const [currentTime, setCurrentTime] = useState(0);
+	const [isSeeking, setIsSeeking] = useState(false);
 	const [playing, setPlaying] = useState(false);
 
-	function syncCurrentTime() {
+	function handleSeeked() {
 		const audio = audioRef.current;
-		if (audio) setCurrentTime(Math.round(audio.currentTime * 1000));
+		if (!audio) return;
+		setIsSeeking(true);
+		setCurrentTime(Math.round(audio.currentTime * 1000));
 	}
 
 	useEffect(() => {
@@ -161,6 +164,7 @@ function App() {
 		const onFrame = () => {
 			const audio = audioRef.current;
 			if (audio && !audio.paused) {
+				setIsSeeking(false);
 				setCurrentTime(Math.round(audio.currentTime * 1000));
 			}
 			frameId = requestAnimationFrame(onFrame);
@@ -175,6 +179,7 @@ function App() {
 			<LyricPlayer
 				lyricLines={lyricLines}
 				currentTime={currentTime}
+				isSeeking={isSeeking}
 				playing={playing}
 				style={{ height: 420 }}
 			/>
@@ -185,7 +190,7 @@ function App() {
 				onPlay={() => setPlaying(true)}
 				onPause={() => setPlaying(false)}
 				onEnded={() => setPlaying(false)}
-				onSeeked={syncCurrentTime}
+				onSeeked={handleSeeked}
 			/>
 		</>
 	);
@@ -210,6 +215,7 @@ Vue 绑定包拥有具名导出 [`LyricPlayer`](/reference/vue/classlyricplayer)
 		class="lyric-player"
 		:lyric-lines="lyricLines"
 		:current-time="currentTime"
+		:is-seeking="isSeeking"
 		:playing="playing"
 	/>
 	<audio
@@ -219,7 +225,7 @@ Vue 绑定包拥有具名导出 [`LyricPlayer`](/reference/vue/classlyricplayer)
 		@play="onPlay"
 		@pause="onPause"
 		@ended="onPause"
-		@seeked="syncCurrentTime"
+		@seeked="onSeeked"
 	/>
 </template>
 
@@ -241,6 +247,7 @@ import "@applemusic-like-lyrics/core/style.css";
 const audioEl = useTemplateRef<HTMLAudioElement>("audioEl");
 const lyricLines = shallowRef<LyricLine[]>([]);
 const currentTime = ref(0);
+const isSeeking = ref(false);
 const playing = ref(false);
 let frameId = 0;
 
@@ -250,10 +257,20 @@ async function loadLyric() {
 	lyricLines.value = parseTTML(ttml).lines;
 }
 
-function syncCurrentTime() {
+function updateCurrentTime() {
 	if (audioEl.value) {
 		currentTime.value = Math.round(audioEl.value.currentTime * 1000);
 	}
+}
+
+function syncCurrentTime() {
+	isSeeking.value = false;
+	updateCurrentTime();
+}
+
+function onSeeked() {
+	isSeeking.value = true;
+	updateCurrentTime();
 }
 
 function onFrame() {

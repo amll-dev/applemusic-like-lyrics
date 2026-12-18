@@ -23,6 +23,7 @@ interface LineBalanceAdapter {
 export class LineBalancer {
 	private isBalancing = false;
 	private lastBalancedContainerWidth = -1;
+	private lastBalancedStyleSignature = "";
 
 	constructor(private mainElement: HTMLDivElement) {}
 
@@ -39,17 +40,23 @@ export class LineBalancer {
 
 		if (containerWidth <= 0) return;
 
+		const styleSignature = this.computeStyleSignature(computedStyle);
 		if (isNonDynamic) {
 			this.balanceNonDynamicLineBreaks(
 				containerWidth,
 				computedStyle,
 				wordSegmenter,
+				styleSignature,
 			);
 			return;
 		}
 
 		if (!hasSplittedWords) return;
-		this.balanceDynamicLineBreaks(containerWidth, wordSegmenter);
+		this.balanceDynamicLineBreaks(
+			containerWidth,
+			wordSegmenter,
+			styleSignature,
+		);
 	}
 
 	/**
@@ -73,18 +80,33 @@ export class LineBalancer {
 		return this.mainElement.clientWidth - paddingLeft - paddingRight;
 	}
 
+	/** 字体与字形度量输入；即使容器宽度不变，这些值变化也必须使换行缓存失效。 */
+	private computeStyleSignature(style: CSSStyleDeclaration): string {
+		return [
+			style.fontFamily,
+			style.fontSize,
+			style.fontStyle,
+			style.fontWeight,
+			style.letterSpacing,
+			style.wordSpacing,
+		].join("|");
+	}
+
 	public reset(): void {
 		this.lastBalancedContainerWidth = -1;
+		this.lastBalancedStyleSignature = "";
 	}
 
 	private executeLineBalance(
 		containerWidth: number,
 		adapter: LineBalanceAdapter,
 		wordSegmenter: Intl.Segmenter,
+		styleSignature = "",
 	): void {
 		const existingBrs = this.mainElement.querySelectorAll("br");
 		if (
 			containerWidth === this.lastBalancedContainerWidth &&
+			styleSignature === this.lastBalancedStyleSignature &&
 			existingBrs.length > 0
 		) {
 			return;
@@ -96,18 +118,29 @@ export class LineBalancer {
 		const prevWhiteSpace = this.mainElement.style.whiteSpace;
 		this.mainElement.style.whiteSpace = "nowrap";
 
-		// DOM rects include scale on both the lyric line and its background wrapper.
-		// Compare unscaled measurements with clientWidth, restoring animation styles after.
+		// DOM rects include the line's spring scale and its ancestors' visual transforms.
+		// JS-owned leaf positioning uses individual translate/scale properties instead of transform;
+		// clear both forms for unscaled measurement and restore the exact animation styles afterwards.
 		const parentElement = this.mainElement.parentElement;
-		const transformedAncestors: Array<[HTMLElement, string]> = [];
+		const transformedAncestors: Array<[HTMLElement, string, string, string]> =
+			[];
 		let lockAcquired = false;
 
 		try {
 			for (const ancestor of [parentElement, parentElement?.parentElement]) {
-				const transform = ancestor?.style.transform;
-				if (ancestor && transform && transform !== "none") {
-					transformedAncestors.push([ancestor, transform]);
+				if (!ancestor) continue;
+				const transform = ancestor.style.transform;
+				const scale = ancestor.style.scale;
+				const translate = ancestor.style.translate;
+				if (
+					(transform && transform !== "none") ||
+					(scale && scale !== "none") ||
+					(translate && translate !== "none")
+				) {
+					transformedAncestors.push([ancestor, transform, scale, translate]);
 					ancestor.style.transform = "none";
+					ancestor.style.scale = "none";
+					ancestor.style.translate = "none";
 				}
 			}
 
@@ -135,6 +168,7 @@ export class LineBalancer {
 
 			if (layoutWidth <= safeContainerWidth) {
 				this.lastBalancedContainerWidth = containerWidth;
+				this.lastBalancedStyleSignature = styleSignature;
 				return;
 			}
 
@@ -147,6 +181,7 @@ export class LineBalancer {
 
 			if (breaks.length === 0) {
 				this.lastBalancedContainerWidth = containerWidth;
+				this.lastBalancedStyleSignature = styleSignature;
 				return;
 			}
 
@@ -155,11 +190,19 @@ export class LineBalancer {
 
 			adapter.applyBreaks(breaks, childInfos);
 			this.lastBalancedContainerWidth = containerWidth;
+			this.lastBalancedStyleSignature = styleSignature;
 			this.isBalancing = false;
 		} finally {
 			this.mainElement.style.whiteSpace = prevWhiteSpace;
-			for (const [ancestor, original] of transformedAncestors.reverse()) {
-				ancestor.style.transform = original;
+			for (const [
+				ancestor,
+				transform,
+				scale,
+				translate,
+			] of transformedAncestors.reverse()) {
+				ancestor.style.transform = transform;
+				ancestor.style.scale = scale;
+				ancestor.style.translate = translate;
 			}
 
 			if (lockAcquired) {
@@ -171,6 +214,7 @@ export class LineBalancer {
 	private balanceDynamicLineBreaks(
 		containerWidth: number,
 		wordSegmenter: Intl.Segmenter,
+		styleSignature: string,
 	): void {
 		const infoToNode: Node[] = [];
 
@@ -227,13 +271,19 @@ export class LineBalancer {
 			needsCalibration: false,
 		};
 
-		this.executeLineBalance(containerWidth, dynamicAdapter, wordSegmenter);
+		this.executeLineBalance(
+			containerWidth,
+			dynamicAdapter,
+			wordSegmenter,
+			styleSignature,
+		);
 	}
 
 	private balanceNonDynamicLineBreaks(
 		containerWidth: number,
 		computedStyle: CSSStyleDeclaration,
 		wordSegmenter: Intl.Segmenter,
+		styleSignature: string,
 	): void {
 		const fullText = this.mainElement.textContent ?? "";
 		if (fullText.trim().length === 0) return;
@@ -295,6 +345,11 @@ export class LineBalancer {
 			needsCalibration: true,
 		};
 
-		this.executeLineBalance(containerWidth, nonDynamicAdapter, wordSegmenter);
+		this.executeLineBalance(
+			containerWidth,
+			nonDynamicAdapter,
+			wordSegmenter,
+			styleSignature,
+		);
 	}
 }
