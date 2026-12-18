@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { TimeBounds } from "#lyric/base/timeline.ts";
 import { TimelineController } from "#lyric/base/timeline.ts";
-import { MediaTime } from "#utils/time.ts";
 
 function bounds(...ranges: [number, number][]): TimeBounds[] {
 	return ranges.map(([startTime, endTime]) => ({
-		startTime: MediaTime.fromMillis(startTime),
-		endTime: MediaTime.fromMillis(endTime),
+		startTime: startTime,
+		endTime: endTime,
 	}));
 }
 
@@ -17,7 +16,7 @@ function makeController(...ranges: [number, number][]): TimelineController {
 }
 
 function tick(controller: TimelineController, ms: number, forceSeek = false) {
-	return controller.sync(MediaTime.fromMillis(ms), forceSeek);
+	return controller.sync(ms, forceSeek);
 }
 
 function highlighted(controller: TimelineController): number[] {
@@ -28,8 +27,8 @@ function playing(controller: TimelineController): number[] {
 	return [...controller.getSnapshot().playingGroups].sort((a, b) => a - b);
 }
 
-function millis(time: MediaTime | undefined): number | undefined {
-	return time === undefined ? undefined : MediaTime.asMillis(time);
+function millis(time: number | undefined): number | undefined {
+	return time === undefined ? undefined : time;
 }
 
 describe("TimelineController highlight lifecycle", () => {

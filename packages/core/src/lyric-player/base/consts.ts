@@ -1,5 +1,3 @@
-import { Duration } from "#utils/time.ts";
-
 type ValueOf<T extends Record<PropertyKey, unknown>> = T[keyof T];
 
 /** 歌词中不雅用语的掩码模式 */
@@ -133,4 +131,4 @@ export const LayoutReasonStrategyMap: Record<LayoutReason, LayoutStrategy> = {
  *
  * 此时首帧 update 的 delta 携带整个挂起时长，直接透传会导致动画以数秒的时长过冲
  */
-export const MAX_FRAME_DELTA: Duration = Duration.fromMillis(100);
+export const MAX_FRAME_DELTA: number = 100;

@@ -4,11 +4,10 @@ import type {
 	PlayerInterlude,
 	TimelineSnapshot,
 } from "#lyric/base/timeline.ts";
-import { MediaTime } from "#utils/time.ts";
 
 function makeSnapshot(over: Partial<TimelineSnapshot> = {}): TimelineSnapshot {
 	return {
-		currentTime: MediaTime.ZERO,
+		currentTime: 0,
 		playingGroups: new Set(),
 		highlightedGroups: new Set(),
 		scrollToIndex: 0,
@@ -20,8 +19,8 @@ function makeSnapshot(over: Partial<TimelineSnapshot> = {}): TimelineSnapshot {
 
 function makeInterlude(anchorLineIndex: number): PlayerInterlude {
 	return {
-		startTime: MediaTime.ZERO,
-		endTime: MediaTime.ZERO,
+		startTime: 0,
+		endTime: 0,
 		anchorLineIndex,
 	};
 }
@@ -274,15 +273,15 @@ describe("FocusController", () => {
 		it("advances focal target to the next lyric line when interlude cannot be displayed (Case 3)", () => {
 			const controller = new FocusController();
 			const snapshot = {
-				currentTime: MediaTime.ZERO,
+				currentTime: 0,
 				playingGroups: new Set<number>(),
 				highlightedGroups: new Set<number>(),
 				scrollToIndex: 2,
 				isEndOfSong: false,
 				isFocusOnInterlude: true,
 				activeInterlude: {
-					startTime: MediaTime.fromMillis(5000),
-					endTime: MediaTime.fromMillis(8000),
+					startTime: 5000,
+					endTime: 8000,
 					anchorLineIndex: 2,
 				},
 			};
@@ -305,15 +304,15 @@ describe("FocusController", () => {
 		it("transitions suspended interlude focus to next line if interlude becomes unplayable during scroll suspend", () => {
 			const controller = new FocusController();
 			const snapshot = {
-				currentTime: MediaTime.ZERO,
+				currentTime: 0,
 				playingGroups: new Set<number>(),
 				highlightedGroups: new Set<number>(),
 				scrollToIndex: 1,
 				isEndOfSong: false,
 				isFocusOnInterlude: true,
 				activeInterlude: {
-					startTime: MediaTime.fromMillis(3000),
-					endTime: MediaTime.fromMillis(6000),
+					startTime: 3000,
+					endTime: 6000,
 					anchorLineIndex: 1,
 				},
 			};

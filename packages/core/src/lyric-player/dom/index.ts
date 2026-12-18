@@ -10,7 +10,6 @@ import { MAX_FRAME_DELTA } from "#lyric/base/consts.ts";
 import { LyricPlayerBase } from "#lyric/base/index.ts";
 import type { LyricLineBase } from "#lyric/base/line.ts";
 import styles from "#styles/lyric-player.module.css";
-import { Duration } from "#utils/time.ts";
 import { BottomLineEl } from "./bottom-line.ts";
 import { InterludeDotsEl } from "./interlude-dots.ts";
 import { LyricLineGroup } from "./lyric-group.ts";
@@ -222,8 +221,8 @@ export class DomLyricPlayer extends LyricPlayerBase {
 	}
 
 	override update(delta = 0): void {
-		const d = Duration.min(Duration.fromMillis(delta), MAX_FRAME_DELTA);
-		super.update(Duration.asMillis(d));
+		const d = Math.min(delta, MAX_FRAME_DELTA);
+		super.update(d);
 		if (!this.supportMaskImage) {
 			this.element.style.setProperty(
 				"--amll-player-time",

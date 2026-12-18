@@ -6,7 +6,6 @@ import { clampPositive } from "#utils/clamp.ts";
 import { isCJK } from "#utils/is-cjk.ts";
 import { LineBalancer } from "#utils/line-balancer.ts";
 import { chunkAndSplitLyricWords } from "#utils/lyric-split-words.ts";
-import { Duration } from "#utils/time.ts";
 import type { DomLyricPlayer } from ".";
 import {
 	createEmphasizeAnimation,
@@ -605,7 +604,7 @@ export class LyricLineEl extends LyricLineBase {
 		scale: number = this.scale,
 		opacity: number = this.opacity,
 		blur = 0,
-		delay: Duration = Duration.ZERO,
+		delay: number = 0,
 		mode: LyricLineRenderMode = LyricLineRenderMode.SOLID,
 		inBrightnessWindow = true,
 	): void {
@@ -635,7 +634,7 @@ export class LyricLineEl extends LyricLineBase {
 		}
 	}
 
-	update(delta: Duration = Duration.ZERO): void {
+	update(delta: number = 0): void {
 		if (!this.lyricPlayer.getEnableSpring()) return;
 
 		const scaleMoving = !this.lineTransforms.scale.arrived();

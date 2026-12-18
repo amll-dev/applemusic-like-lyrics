@@ -8,7 +8,6 @@ import styles from "#styles/lyric-player.module.css";
 import { clampPositive } from "#utils/clamp.ts";
 import { areOptimizeOptionsEqual } from "#utils/optimize-lyric.ts";
 import type { SpringParams } from "#utils/spring.ts";
-import { Duration, MediaTime } from "#utils/time.ts";
 import type { BottomLine } from "./bottom-line.ts";
 import {
 	LayoutAlignAnchor,
@@ -573,7 +572,7 @@ export abstract class LyricPlayerBase
 	 */
 	setCurrentTime(time: number, isSeek = false): void {
 		if (!Number.isFinite(time)) return;
-		this.syncTime(MediaTime.round(MediaTime.fromMillis(time)), isSeek);
+		this.syncTime(Math.round(time), isSeek);
 	}
 
 	/**
@@ -581,7 +580,7 @@ export abstract class LyricPlayerBase
 	 * @param mediaTime 当前播放进度
 	 * @param isSeek 这次进度变化是否为跳转
 	 */
-	private syncTime(mediaTime: MediaTime, isSeek: boolean): void {
+	private syncTime(mediaTime: number, isSeek: boolean): void {
 		const wasFocusOnInterlude =
 			this.timelineController.getSnapshot().isFocusOnInterlude;
 		const diff = this.timelineController.sync(mediaTime, isSeek);
@@ -698,9 +697,7 @@ export abstract class LyricPlayerBase
 		this.buildLyricGroups();
 
 		// 对歌词组进行排序，确保滑动窗口与二分查找算法面对的时间线是严格升序的
-		this.currentLyricGroups.sort((a, b) =>
-			MediaTime.cmp(a.startTime, b.startTime),
-		);
+		this.currentLyricGroups.sort((a, b) => a.startTime - b.startTime);
 		for (let i = 0; i < this.currentLyricGroups.length; i++) {
 			this.lyricGroupIndexMap.set(this.currentLyricGroups[i], i);
 		}
@@ -751,9 +748,7 @@ export abstract class LyricPlayerBase
 
 		let interval: number | undefined;
 		if (currentGroup && prevGroup) {
-			interval = Duration.asMillis(
-				MediaTime.since(currentGroup.startTime, prevGroup.startTime),
-			);
+			interval = currentGroup.startTime - prevGroup.startTime;
 		}
 
 		const policy = getPosYSpringPolicy(
@@ -886,10 +881,8 @@ export abstract class LyricPlayerBase
 		// 遍历 LayoutCalculator 算出的排版信息并应用视觉效果
 		const activeCount = result.lineCount;
 
-		let delay = Duration.ZERO;
-		let baseDelay = strategy.disableStagger
-			? Duration.ZERO
-			: Duration.fromSecs(0.05);
+		let delay = 0;
+		let baseDelay = strategy.disableStagger ? 0 : 0.05 * 1000;
 
 		for (let i = 0; i < activeCount; i++) {
 			const group = this.currentLyricGroups[i];
@@ -912,9 +905,9 @@ export abstract class LyricPlayerBase
 			// 应用阶梯式的动画延迟
 			const lineH = instruction.height;
 			if (curPos + lineH >= 0) {
-				delay = Duration.add(delay, baseDelay);
+				delay = delay + baseDelay;
 				if (i >= snapshot.scrollToIndex) {
-					baseDelay = Duration.mulF64(baseDelay, 1 / 1.05);
+					baseDelay = baseDelay / 1.05;
 				}
 			}
 		}
@@ -1082,7 +1075,7 @@ export abstract class LyricPlayerBase
 	 */
 
 	update(delta = 0): void {
-		const d = Duration.min(Duration.fromMillis(delta), MAX_FRAME_DELTA);
+		const d = Math.min(delta, MAX_FRAME_DELTA);
 		this.bottomLine.update(d);
 		this.interludeDots.update(d);
 	}
@@ -1129,9 +1122,7 @@ export abstract class LyricPlayerBase
 	 * @returns 当前播放位置
 	 */
 	getCurrentTime(): number {
-		return MediaTime.asMillis(
-			this.timelineController.getSnapshot().currentTime,
-		);
+		return this.timelineController.getSnapshot().currentTime;
 	}
 
 	/**

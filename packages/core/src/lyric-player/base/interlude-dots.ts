@@ -2,7 +2,6 @@ import bezier from "bezier-easing";
 import type { Disposable } from "#interfaces";
 import { clamp01 } from "#utils/clamp.ts";
 import { Spring } from "#utils/spring.ts";
-import { Duration, MediaTime } from "#utils/time.ts";
 
 //#region 类型定义
 /**
@@ -111,15 +110,15 @@ export abstract class InterludeDotsBase implements Disposable {
 	 */
 	private shouldSnapPosY = true;
 
-	private currentTime: MediaTime = MediaTime.ZERO;
+	private currentTime: number = 0;
 	private playing = true;
 	private phase: InterludePhase = "idle";
 	private mode: PerformingMode = "breathe";
 	private fadeElapsedMs = 0;
 	private fadeInitialOpacity = 0;
-	private startTime: MediaTime = MediaTime.ZERO;
-	private endTime: MediaTime = MediaTime.ZERO;
-	private anchorTime: MediaTime = MediaTime.ZERO;
+	private startTime: number = 0;
+	private endTime: number = 0;
+	private anchorTime: number = 0;
 
 	private delayEndMs = 0;
 	private bodyEndMs = 0;
@@ -151,8 +150,8 @@ export abstract class InterludeDotsBase implements Disposable {
 	 * @returns 本次间奏是否有足够时长显示间奏点
 	 */
 	public setInterlude(
-		interlude: [MediaTime, MediaTime],
-		currentTime?: MediaTime,
+		interlude: [number, number],
+		currentTime?: number,
 		forceReset = false,
 		anchorLineIndex = 0,
 	): boolean {
@@ -180,10 +179,7 @@ export abstract class InterludeDotsBase implements Disposable {
 		}
 
 		// 计算剩余可用时长
-		const remainingMs = Math.max(
-			0,
-			Duration.asMillis(MediaTime.since(endTime, this.anchorTime)),
-		);
+		const remainingMs = Math.max(0, endTime - this.anchorTime);
 		const bodyMs = remainingMs - this.delayEndMs - EXIT_TOTAL_MS;
 
 		if (bodyMs < DOT_ENTER_TOTAL_MS) {
@@ -227,8 +223,8 @@ export abstract class InterludeDotsBase implements Disposable {
 	 * @param immediate 是否立即隐藏而非淡出
 	 */
 	public clearInterlude(immediate = false): void {
-		this.startTime = MediaTime.ZERO;
-		this.endTime = MediaTime.ZERO;
+		this.startTime = 0;
+		this.endTime = 0;
 		this.dismiss(immediate);
 	}
 
@@ -301,7 +297,7 @@ export abstract class InterludeDotsBase implements Disposable {
 	/**
 	 * 把演出时钟对齐到指定的媒体时间，由宿主每次推送播放进度时调用
 	 */
-	public syncClock(time: MediaTime): void {
+	public syncClock(time: number): void {
 		this.currentTime = time;
 	}
 
@@ -309,7 +305,7 @@ export abstract class InterludeDotsBase implements Disposable {
 	 * 逐帧推进演出并把当前帧交给子类渲染
 	 * @param delta 距离上一次调用的物理时长
 	 */
-	public update(delta: Duration = Duration.ZERO): void {
+	public update(delta: number = 0): void {
 		if (this.phase === "idle") return;
 
 		if (this.phase === "fading") {
@@ -318,13 +314,10 @@ export abstract class InterludeDotsBase implements Disposable {
 		}
 
 		if (this.playing) {
-			this.currentTime = MediaTime.add(this.currentTime, delta);
+			this.currentTime = this.currentTime + delta;
 		}
 
-		const elapsed = Duration.max(
-			Duration.ZERO,
-			MediaTime.since(this.currentTime, this.anchorTime),
-		);
+		const elapsed = Math.max(0, this.currentTime - this.anchorTime);
 
 		const snapshot = this.resolveSnapshot(elapsed);
 		this.posY.update(delta);
@@ -442,8 +435,8 @@ export abstract class InterludeDotsBase implements Disposable {
 	/**
 	 * 物理淡出步进器
 	 */
-	private updateFadeOut(delta: Duration): void {
-		this.fadeElapsedMs += Duration.asMillis(delta);
+	private updateFadeOut(delta: number): void {
+		this.fadeElapsedMs += delta;
 		const progress = clamp01(this.fadeElapsedMs / DISMISS_FADE_MS);
 
 		if (progress >= 1) {
@@ -466,8 +459,8 @@ export abstract class InterludeDotsBase implements Disposable {
 	 * @remarks 返回的快照对象是内部复用的同一引用，必须在当前帧内消费完毕
 	 * @param elapsed 距离本次演出时间锚点的经过时间
 	 */
-	private resolveSnapshot(elapsed: Duration): Readonly<InterludeDotsSnapshot> {
-		const elapsedMs = Duration.asMillis(elapsed);
+	private resolveSnapshot(elapsed: number): Readonly<InterludeDotsSnapshot> {
+		const elapsedMs = elapsed;
 
 		if (elapsedMs >= this.totalEndMs) {
 			this.snapshot.isActive = false;

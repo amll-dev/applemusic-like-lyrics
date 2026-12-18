@@ -1,5 +1,3 @@
-import { Duration } from "#utils/time.ts";
-
 export type ScrollInputType = "touch" | "wheel";
 
 export interface ScrollEngineHooks {
@@ -29,7 +27,7 @@ const AUTO_ALIGN_RESUME_DELAY_MS = 500;
 const WHEEL_IDLE_TIMEOUT_MS = 150;
 
 /** 惯性动画基准物理帧时间 */
-const BASE_FRAME_DURATION = Duration.fromMillis(1000 / 60);
+const BASE_FRAME_DURATION = 1000 / 60;
 
 /** 惯性单帧最大跨度阈值，超过 100ms 视为掉帧或切换页面丢弃当前步进 */
 const MAX_INERTIA_FRAME_DELTA_MS = 100;
@@ -175,8 +173,8 @@ export class ScrollInteractionEngine {
 		);
 
 		const now = performance.now();
-		const dt = Duration.fromMillis(now - state.lastTimestamp);
-		const dtMs = Duration.asMillis(dt);
+		const dt = now - state.lastTimestamp;
+		const dtMs = dt;
 		if (dtMs > 0) {
 			state.speed = (currentY - state.lastY) / dtMs;
 		}
@@ -252,9 +250,9 @@ export class ScrollInteractionEngine {
 			let lastFrameTime = performance.now();
 
 			const onScrollFrame = (time: number) => {
-				const dt = Duration.fromMillis(time - lastFrameTime);
+				const dt = time - lastFrameTime;
 				lastFrameTime = time;
-				const dtMs = Duration.asMillis(dt);
+				const dtMs = dt;
 
 				if (dtMs <= 0 || dtMs > MAX_INERTIA_FRAME_DELTA_MS) {
 					this.inertiaRafId = requestAnimationFrame(onScrollFrame);
@@ -265,7 +263,7 @@ export class ScrollInteractionEngine {
 					this.offset -= state.speed * dtMs;
 					this.offset = this.clampOffset(this.offset);
 
-					const steps = Duration.divDuration(dt, BASE_FRAME_DURATION);
+					const steps = dt / BASE_FRAME_DURATION;
 					state.speed *= 0.95 ** steps;
 
 					this.hooks.onScrollUpdate(true);

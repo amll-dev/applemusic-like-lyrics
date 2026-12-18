@@ -1,17 +1,15 @@
-import { Duration, MediaTime } from "#utils/time.ts";
-
 /**
  * 判定为间奏所需的最小空隙时长
  */
-const MIN_INTERLUDE_GAP = Duration.fromMillis(7000);
+const MIN_INTERLUDE_GAP = 7000;
 
 //#region 类型定义
 /**
  * 用于进度计算的最小歌词数据
  */
 export interface TimeBounds {
-	readonly startTime: MediaTime;
-	readonly endTime: MediaTime;
+	readonly startTime: number;
+	readonly endTime: number;
 }
 
 /**
@@ -21,12 +19,12 @@ export interface PlayerInterlude {
 	/**
 	 * 间奏开始时间，即此前全部歌词行中最晚的结束时间
 	 */
-	readonly startTime: MediaTime;
+	readonly startTime: number;
 
 	/**
 	 * 间奏结束时间，即间奏后第一行歌词的开始时间
 	 */
-	readonly endTime: MediaTime;
+	readonly endTime: number;
 
 	/**
 	 * 间奏点应插入的位置基准
@@ -52,7 +50,7 @@ export interface TimelineSnapshot {
 	 *
 	 * 例如给 InterludeDotsBase 计算播放动画的当前时间戳
 	 */
-	readonly currentTime: MediaTime;
+	readonly currentTime: number;
 
 	/**
 	 * 当前进度命中的、正在播放的歌词组
@@ -199,7 +197,7 @@ export class TimelineController {
 	/**
 	 * 全部歌词行中最晚的结束时间，用于判定歌曲是否播放完毕
 	 */
-	private maxEndTime: MediaTime = MediaTime.ZERO;
+	private maxEndTime: number = 0;
 
 	/**
 	 * 预先计算的间奏区域
@@ -225,7 +223,7 @@ export class TimelineController {
 	private expiredHighlightedIds: number[] = [];
 
 	private readonly snapshot: Mutable<TimelineSnapshot> = {
-		currentTime: MediaTime.ZERO,
+		currentTime: 0,
 		playingGroups: this.playingGroupsSet,
 		highlightedGroups: this.highlightedGroupsSet,
 		scrollToIndex: 0,
@@ -261,9 +259,9 @@ export class TimelineController {
 
 		// 歌词行按开始时间排序，末行的结束时间不一定是最大值
 		// 例如末尾存在时间上被前一行包住的重叠行，因此单独预计算一次
-		let maxEnd = MediaTime.ZERO;
+		let maxEnd = 0;
 		for (const bound of bounds) {
-			maxEnd = MediaTime.max(maxEnd, bound.endTime);
+			maxEnd = Math.max(maxEnd, bound.endTime);
 		}
 		this.maxEndTime = maxEnd;
 
@@ -301,7 +299,7 @@ export class TimelineController {
 	 * @param forceSeek 这次时间变化是否由调用方显式标记为跳转
 	 * @returns 相对上一帧的增量变化
 	 */
-	public sync(time: MediaTime, forceSeek = false): TimelineDiff {
+	public sync(time: number, forceSeek = false): TimelineDiff {
 		this.addedPlayingIds.length = 0;
 		this.removedPlayingIds.length = 0;
 		this.addedHighlightedIds.length = 0;
@@ -387,7 +385,7 @@ export class TimelineController {
 	/**
 	 * 处理正常播放时的时间线推导
 	 */
-	private performPlayback(time: MediaTime): void {
+	private performPlayback(time: number): void {
 		// 我在这里定义了歌词的不同状态：
 		// 播放行：只要当前时间落在 [startTime, endTime) 内，就是在播放行，播放行是高亮行的子集
 		// 高亮行：UI 层真正看到的高亮状态
@@ -480,7 +478,7 @@ export class TimelineController {
 	 * @param dropLingeringWhenIdle 在没有任何行正在播放时，是否丢弃那些已经唱完、
 	 * 但在正常播放中仍会保持高亮的行，用于在间奏和播放完时清空高亮行
 	 */
-	private performSeek(time: MediaTime, dropLingeringWhenIdle: boolean): void {
+	private performSeek(time: number, dropLingeringWhenIdle: boolean): void {
 		const nextPlaying = this.nextPlayingSet;
 		const nextHighlighted = this.nextHighlightedSet;
 		nextPlaying.clear();
@@ -612,7 +610,7 @@ export class TimelineController {
 		const interludes: PlayerInterlude[] = [];
 
 		// 已扫描过的歌词行中最晚的结束时间
-		let maxEnd = MediaTime.ZERO;
+		let maxEnd = 0;
 
 		// 歌词行只保证按 `startTime` 升序，前一行的 `endTime` 并不等于此前
 		// 所有行的最晚结束时间 (例如多行高亮的情况)
@@ -621,12 +619,12 @@ export class TimelineController {
 		// 任何歌词行都不重叠
 		for (let i = -1; i < bounds.length - 1; i++) {
 			if (i >= 0) {
-				maxEnd = MediaTime.max(maxEnd, bounds[i].endTime);
+				maxEnd = Math.max(maxEnd, bounds[i].endTime);
 			}
 
-			const gapEnd = MediaTime.max(maxEnd, bounds[i + 1].startTime);
+			const gapEnd = Math.max(maxEnd, bounds[i + 1].startTime);
 
-			if (MediaTime.since(gapEnd, maxEnd) >= MIN_INTERLUDE_GAP) {
+			if (gapEnd - maxEnd >= MIN_INTERLUDE_GAP) {
 				interludes.push({
 					startTime: maxEnd,
 					endTime: gapEnd,
@@ -645,7 +643,7 @@ export class TimelineController {
 	 * @returns 命中的间奏区间，未命中时为 undefined
 	 */
 	private resolveActiveInterlude(
-		time: MediaTime,
+		time: number,
 		isSeek: boolean,
 	): PlayerInterlude | undefined {
 		if (this.precalculatedInterludes.length === 0) return undefined;
@@ -720,7 +718,7 @@ export class TimelineController {
 		this.nextPlayingSet.clear();
 		this.nextHighlightedSet.clear();
 
-		this.snapshot.currentTime = MediaTime.ZERO;
+		this.snapshot.currentTime = 0;
 		this.snapshot.scrollToIndex = 0;
 		this.snapshot.latestHighlightedIndex = undefined;
 		this.snapshot.isEndOfSong = false;
