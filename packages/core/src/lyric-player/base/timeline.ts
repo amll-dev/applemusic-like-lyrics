@@ -3,7 +3,6 @@
  */
 const MIN_INTERLUDE_GAP = 7000;
 
-//#region 类型定义
 /**
  * 用于进度计算的最小歌词数据
  */
@@ -189,10 +188,8 @@ export interface TimelineDiff {
 type Mutable<T> = {
 	-readonly [P in keyof T]: T[P];
 };
-//#endregion
 
 export class TimelineController {
-	//#region 内部状态
 	private lyricBounds: readonly TimeBounds[] = [];
 	/**
 	 * 全部歌词行中最晚的结束时间，用于判定歌曲是否播放完毕
@@ -244,9 +241,7 @@ export class TimelineController {
 		isScrollToChanged: false,
 		isEndOfSongChanged: false,
 	};
-	//#endregion
 
-	//#region 外部 API
 	/**
 	 * 提前设置好歌词的时间数据，内部会根据此数据来进行时间线推导，同时预计算间奏区间
 	 *
@@ -379,9 +374,7 @@ export class TimelineController {
 
 		return this.diff;
 	}
-	//#endregion
 
-	//#region 时间线推导
 	/**
 	 * 处理正常播放时的时间线推导
 	 */
@@ -596,9 +589,7 @@ export class TimelineController {
 		}
 		this.highlightedGroupsSet.clear();
 	}
-	//#endregion
 
-	//#region 间奏计算
 	/**
 	 * 预计算全部间奏区间
 	 * @param bounds 按 `startTime` 升序排列的歌词时间边界
@@ -703,9 +694,7 @@ export class TimelineController {
 		this.snapshot.isFocusOnInterlude =
 			!!activeInterlude && this.highlightedGroupsSet.size === 0;
 	}
-	//#endregion
 
-	//#region 重置
 	/**
 	 * 清空全部推导状态，回到时间原点
 	 */
@@ -725,5 +714,4 @@ export class TimelineController {
 		this.snapshot.activeInterlude = undefined;
 		this.snapshot.isFocusOnInterlude = false;
 	}
-	//#endregion
 }

@@ -3,7 +3,6 @@ import type { Disposable } from "#interfaces";
 import { clamp01 } from "#utils/clamp.ts";
 import { Spring } from "#utils/spring.ts";
 
-//#region 类型定义
 /**
  * 间奏点在特定时刻的渲染快照
  */
@@ -96,10 +95,8 @@ const HIDDEN_SNAPSHOT: Readonly<InterludeDotsSnapshot> = {
 	scale: 1,
 	opacity: 0,
 };
-//#endregion
 
 export abstract class InterludeDotsBase implements Disposable {
-	//#region 演出状态
 	private left = 0;
 	private top = 0;
 	public readonly posY: Spring = new Spring(0);
@@ -137,9 +134,7 @@ export abstract class InterludeDotsBase implements Disposable {
 		scale: 1,
 		opacity: 0,
 	};
-	//#endregion
 
-	//#region 外部 API
 	/**
 	 * 设置间奏区间并锚定演出时间
 	 *
@@ -335,9 +330,7 @@ export abstract class InterludeDotsBase implements Disposable {
 	public dispose(): void {
 		this.dismiss(true);
 	}
-	//#endregion
 
-	//#region 子类契约
 	/**
 	 * 由子类实现的渲染逻辑
 	 *
@@ -354,9 +347,7 @@ export abstract class InterludeDotsBase implements Disposable {
 		left: number,
 		top: number,
 	): void;
-	//#endregion
 
-	//#region 状态转移
 	/**
 	 * 进入演出阶段并确定编排方式
 	 *
@@ -408,9 +399,6 @@ export abstract class InterludeDotsBase implements Disposable {
 			this.render(HIDDEN_SNAPSHOT, this.left, this.posY.getCurrentPosition());
 		}
 	}
-	//#endregion
-
-	//#region 时间线推导
 
 	/**
 	 * 写入三颗圆点当前帧的不透明度
@@ -569,10 +557,8 @@ export abstract class InterludeDotsBase implements Disposable {
 
 		return this.snapshot;
 	}
-	//#endregion
 }
 
-//#region 辅助函数
 /**
  * 容器呼吸式缩放的曲线
  */
@@ -638,4 +624,3 @@ function computeDotFraction(
 	const localT = (internalMs - startDelay) / duration;
 	return lightingEasing(clamp01(localT)) * target;
 }
-//#endregion

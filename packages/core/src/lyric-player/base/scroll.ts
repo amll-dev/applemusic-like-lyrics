@@ -95,7 +95,6 @@ export class ScrollInteractionEngine {
 		});
 	}
 
-	//#region 生命周期控制
 	private startInteraction(type: ScrollInputType): void {
 		this.scrollEndTime = undefined;
 		if (!this.isInteracting) {
@@ -111,9 +110,7 @@ export class ScrollInteractionEngine {
 
 		this.scrollEndTime = performance.now();
 	}
-	//#endregion
 
-	//#region 原生事件绑定
 	private onTouchStart = (evt: TouchEvent) => {
 		// 如果已经有手指在屏幕上，仅将基准点重锚定到最新的第一根手指，不重置交互状态
 		if (evt.touches.length > 1) {
@@ -302,9 +299,7 @@ export class ScrollInteractionEngine {
 			this.endInteraction();
 		}, WHEEL_IDLE_TIMEOUT_MS);
 	};
-	//#endregion
 
-	//#region 工具
 	/**
 	 * 将给定的偏移量限制在当前的 [minOffset, maxOffset] 边界内
 	 */
@@ -313,9 +308,7 @@ export class ScrollInteractionEngine {
 		const max = Math.max(this.minOffset, this.maxOffset);
 		return Math.min(Math.max(val, min), max);
 	}
-	//#endregion
 
-	//#region 外部干预逻辑
 	/**
 	 * 滚动结束是否已超过 {@link AUTO_ALIGN_RESUME_DELAY_MS}
 	 */
@@ -361,9 +354,7 @@ export class ScrollInteractionEngine {
 
 		this.offset = this.clampOffset(targetOffset);
 	}
-	//#endregion
 
-	//#region 清理
 	private clearTimers(): void {
 		if (this.inertiaRafId) {
 			cancelAnimationFrame(this.inertiaRafId);
@@ -380,5 +371,4 @@ export class ScrollInteractionEngine {
 		this.clearTimers();
 		this.scrollEndTime = undefined;
 	}
-	//#endregion
 }
