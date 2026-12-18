@@ -98,8 +98,10 @@ export interface LyricPlayerProps {
 	 */
 	currentTime?: number;
 	/**
-	 * 标识本次 {@link currentTime} 变化是否由跳转触发，将强制触发一次重新排版
+	 * 标识本次 {@link currentTime} 变化是否由宿主显式发起的跳转。
 	 *
+	 * 组件不推断跳转：拖动进度条、切歌、手动定位等不连续变化必须把新的 `currentTime`
+	 * 与此属性设为 `true` 一起传入；普通逐帧播放进度保持 `false`。
 	 * 此属性只标注 {@link currentTime} 的变化，本身不会触发推送，
 	 * 因此 {@link currentTime} 未变化时改动它不产生任何效果
 	 *

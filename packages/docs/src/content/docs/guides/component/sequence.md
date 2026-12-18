@@ -132,7 +132,7 @@ React 和 Vue 绑定会创建并销毁底层 Core 组件，也会在未禁用时
 | 当前播放进度 | `currentTime`        | 播放中用 `requestAnimationFrame` 从音频同步 |
 | 播放状态     | `playing`            | 控制歌词组件内部演出暂停或恢复              |
 
-React 绑定额外提供 `isSeeking` 属性，对应 `setCurrentTime` 的第二个参数；Vue 绑定目前功能较为残缺，没有对应的属性。两者的自动推导都默认启用，因此一般同步 `currentTime` 即可，详见 [跳转与进度对齐](./seeking#react-与-vue-绑定)。我们将会在接下来的版本中逐步优化 Vue 绑定的功能与使用体验。
+React 与 Vue 绑定都提供 `isSeeking` 属性，对应 `setCurrentTime` 的第二个参数。发生跳转时必须把新的 `currentTime` 与 `isSeeking: true` 一起传入；普通逐帧同步保持 `false`。组件不会自行推断跳转，详见 [跳转与进度对齐](./seeking)。
 
 如果设置了 `disabled`，绑定将不再代管逐帧动画。此时你可以通过组件 ref 取得底层 `lyricPlayer`，并像原生方式一样自己调用 `update`。
 
@@ -165,5 +165,5 @@ player.dispose();
 - 播放时用 `requestAnimationFrame` 同步 `currentTime`。
 - 原生方式逐帧调用 `update(delta)`。
 - 暂停、恢复、结束播放时同步 `pause()` / `resume()` 或 `playing`。
-- 跳转默认由组件自动识别；已知发生跳转时，可以额外用 seek 标志显式标识。
+- 宿主负责区分跳转与连续推进：拖动、切歌、不连续追赶时显式传入 seek 标志。
 - 卸载时取消动画帧、移除事件监听并释放组件。

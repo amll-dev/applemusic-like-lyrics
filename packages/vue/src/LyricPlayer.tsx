@@ -136,6 +136,14 @@ const lyricPlayerProps = {
 		default: 0,
 	},
 	/**
+	 * 本次 `currentTime` 变化是否为一次由宿主发起的跳转。应与新的进度在同一次响应式更新中传入；
+	 * 普通播放推进保持 `false`。组件不会自行根据时间差推断跳转。
+	 */
+	isSeeking: {
+		type: Boolean,
+		default: false,
+	},
+	/**
 	 * 设置文字动画的渐变宽度，单位以歌词行的主文字字体大小的倍数为单位，默认为 0.5，即一个全角字符的一半宽度
 	 *
 	 * 如果要模拟 Apple Music for Android 的效果，可以设置为 1
@@ -356,10 +364,14 @@ export const LyricPlayer = defineComponent({
 			else playerRef.value?.setEnableScale(true);
 		});
 
-		watchEffect(() => {
-			if (props.currentTime !== undefined)
-				playerRef.value?.setCurrentTime(props.currentTime);
-		});
+		// 只在进度值变化时推送；读取 isSeeking 但不让它单独触发推送，语义与 React 绑定一致。
+		watch(
+			() => props.currentTime,
+			(currentTime) => {
+				playerRef.value?.setCurrentTime(currentTime, props.isSeeking);
+			},
+			{ immediate: true },
+		);
 
 		watchEffect(() => {
 			if (props.wordFadeWidth !== undefined)

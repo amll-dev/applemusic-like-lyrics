@@ -441,15 +441,17 @@ describe("TimelineController seek", () => {
 		expect(c.getSnapshot().scrollToIndex).toBe(1);
 	});
 
-	it("treats time regression as a seek jump", () => {
+	it("does not infer a jump from time regression; only the explicit flag triggers seek", () => {
 		const c = makeController([0, 1000], [3000, 4000]);
 
 		tick(c, 3500);
 		expect(highlighted(c)).toEqual([1]);
 
-		const diff = tick(c, 500);
-		expect(diff.hasChanged).toBe(true);
-		expect(diff.isTimeJumped).toBe(true);
+		const implicitDiff = tick(c, 500);
+		expect(implicitDiff.isTimeJumped).toBe(false);
+
+		const explicitDiff = tick(c, 500, true);
+		expect(explicitDiff.isTimeJumped).toBe(true);
 		expect(highlighted(c)).toEqual([0]);
 	});
 

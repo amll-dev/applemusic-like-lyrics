@@ -125,7 +125,7 @@ export interface TimelineDiff {
 	/**
 	 * 标识本次同步的时间轴是否发生了跳转
 	 *
-	 * 在显式跳转 (`sync` 的 `forceSeek`) 或时间倒退时为 `true`
+	 * 仅在显式跳转 (`sync` 的 `forceSeek`) 时为 `true`。时间线不根据进度方向或推进量推断跳转。
 	 *
 	 * 例如跳转时使用更缓慢的弹簧参数 (参见 `spring.ts`)，
 	 * 以及在非触摸状态下重置滚动坐标系
@@ -298,7 +298,7 @@ export class TimelineController {
 	 * 4. 发生跳转，此时按跳转后的时间重新推导
 	 *
 	 * @param time 当前播放时间
-	 * @param forceSeek 这次时间变化是否由跳转触发
+	 * @param forceSeek 这次时间变化是否由调用方显式标记为跳转
 	 * @returns 相对上一帧的增量变化
 	 */
 	public sync(time: MediaTime, forceSeek = false): TimelineDiff {
@@ -312,11 +312,9 @@ export class TimelineController {
 		const prevScrollToIndex = this.snapshot.scrollToIndex;
 		const prevEndOfSong = this.snapshot.isEndOfSong;
 
-		// 时间倒退时一律按跳转处理，因为 performPlayback 会保存上次扫描停止的位置，
-		// 下次从该位置继续扫描以提高性能，若时间倒退，倒退到的行可能位于
-		// 扫描位置之前，只能重新推导
-		const isTimeRetreating = time < this.snapshot.currentTime;
-		const isJump = forceSeek || isTimeRetreating;
+		// 只接受调用方的显式标记，不根据时间方向或推进量猜测跳转。
+		// 调用方在进度不连续时必须传入 forceSeek，否则 playbackCursor 会按连续推进处理。
+		const isJump = forceSeek;
 
 		// 间奏命中情况需要先于歌词状态确定
 		// Seek 时要按同样的规则决定是否保留已经唱完的行，需要提前知道结果
