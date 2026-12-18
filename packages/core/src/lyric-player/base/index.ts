@@ -148,7 +148,7 @@ export abstract class LyricPlayerBase
 	protected scrollEngine: ScrollInteractionEngine;
 	protected scrollState: PlayerScrollState = {
 		isAutoAlignSuspended: false,
-		isTouchScrolled: false,
+		suspendedBy: null,
 	};
 
 	protected layoutCalculator: LayoutCalculator = new LayoutCalculator();
@@ -323,10 +323,13 @@ export abstract class LyricPlayerBase
 			},
 			onInteractionStart: (type: ScrollInputType) => {
 				this.scrollState.isAutoAlignSuspended = true;
-				this.scrollState.isTouchScrolled = type === "touch";
+				this.scrollState.suspendedBy = type;
 				this.calcLayout(LayoutReason.InteractionStart);
 			},
 		});
+		if (import.meta.env.DEV) {
+			(window as unknown as Record<string, unknown>).__AMLL_DEBUG_PLAYER = this;
+		}
 	}
 
 	/**
@@ -617,7 +620,7 @@ export abstract class LyricPlayerBase
 		}
 
 		if (isTimeJumped) {
-			if (!this.scrollState.isTouchScrolled) {
+			if (this.scrollState.suspendedBy !== "touch") {
 				this.resetScroll();
 			}
 		} else if (
@@ -1006,7 +1009,8 @@ export abstract class LyricPlayerBase
 		if (!isInViewport) return 0;
 
 		// 用户触摸滑动期间和对焦目标不施加模糊
-		if (this.scrollState.isTouchScrolled || isFocused) return 0;
+		// 仅真实触摸手势（含惯性）期间抑制模糊；滚轮、挂起等待或触摸结束后正常参与模糊。
+		if (this.scrollEngine.isTouchInteractionActive || isFocused) return 0;
 
 		const scrollToIndex = snapshot.scrollToIndex;
 		const distance =
@@ -1121,7 +1125,7 @@ export abstract class LyricPlayerBase
 	resetScroll(): void {
 		this.scrollEngine.resetScroll(0);
 		this.scrollState.isAutoAlignSuspended = false;
-		this.scrollState.isTouchScrolled = false;
+		this.scrollState.suspendedBy = null;
 	}
 	/**
 	 * 获取当前播放的、未经过优化和掩码处理的歌词数组

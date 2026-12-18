@@ -63,6 +63,8 @@ export class ScrollInteractionEngine {
 	private inertiaRafId: number = 0;
 	private scrollEndTime: number | undefined;
 	private isInteracting: boolean = false;
+	/** 当前正在持续产生滚动输入的来源；手势结束或重置后为 null。 */
+	private activeInputType: ScrollInputType | null = null;
 	private wheelEndTimeoutId: number = 0;
 
 	private abortController = new AbortController();
@@ -97,18 +99,26 @@ export class ScrollInteractionEngine {
 
 	private startInteraction(type: ScrollInputType): void {
 		this.scrollEndTime = undefined;
-		if (!this.isInteracting) {
-			this.isInteracting = true;
-			this.hooks.onInteractionStart(type);
-		}
+		if (this.isInteracting && this.activeInputType === type) return;
+		// 触摸打断尚未结束的滚轮交互时，来源必须从 wheel 切换为 touch，
+		// 让上层的“触摸位置跨 seek 保留”策略与当前手势一致。
+		this.isInteracting = true;
+		this.activeInputType = type;
+		this.hooks.onInteractionStart(type);
 	}
 
 	private endInteraction(): void {
 		this.isInteracting = false;
+		this.activeInputType = null;
 
 		this.clearTimers();
 
 		this.scrollEndTime = performance.now();
+	}
+
+	/** 当前是否处于由触摸发起的拖拽或惯性滚动中。 */
+	public get isTouchInteractionActive(): boolean {
+		return this.isInteracting && this.activeInputType === "touch";
 	}
 
 	private onTouchStart = (evt: TouchEvent) => {
@@ -346,6 +356,7 @@ export class ScrollInteractionEngine {
 		this.scrollEndTime = undefined;
 
 		this.isInteracting = false;
+		this.activeInputType = null;
 		this.touchState.isIntentConfirmed = false;
 		this.touchState.speed = 0;
 		this.touchState.startY = 0;
