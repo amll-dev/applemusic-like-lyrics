@@ -70,11 +70,12 @@
 	margin: 0;
 	border-radius: 0.25em;
 	will-change: translate, scale, opacity, filter;
+	/* 逐帧弹簧动画直接写 scale，绝不能让 CSS transition 再次平滑它；
+	 * 只有关闭弹簧时才由下方 .disableSpring 规则启用 CSS 缩放过渡。 */
 	transition:
 		opacity 0.4s ease,
 		filter 0.4s ease,
-		background-color 0.25s ease,
-		scale 0.5s;
+		background-color 0.25s ease;
 
 	&:hover {
 		background-color: var(--amll-lp-hover-bg-color, #fff1);
@@ -274,6 +275,7 @@
 .disableSpring > *,
 .disableSpring .lyricLine {
 	transition:
+		opacity 0.4s ease,
 		filter 0.25s,
 		scale 0.5s,
 		background-color 0.25s,
