@@ -88,7 +88,8 @@
 
 .lyricDuetLine {
 	text-align: right;
-	transform-origin: right;
+	/* 右对齐（对唱右侧）行以自身右边缘的中点为缩放原点，保持中心线不偏移。 */
+	transform-origin: right center;
 }
 
 .lyricMainLine {
