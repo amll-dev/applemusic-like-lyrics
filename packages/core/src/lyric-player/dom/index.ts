@@ -67,6 +67,20 @@ export class DomLyricPlayer extends LyricPlayerBase {
 	override onResize(): void {
 		const computedStyles = getComputedStyle(this.element);
 		this._baseFontSize = Number.parseFloat(computedStyles.fontSize);
+		// `em` 在扁平叶子上按自身字号解析，背景人声的小字号会把根容器的横向内缩一起缩小。
+		// 从根字号的底栏 wrapper 读取已解析的 px 值，作为所有歌词叶子共享的横向基准。
+		const rootInset = getComputedStyle(
+			this.bottomLine.getElement(),
+		).paddingLeft;
+		if (Number.parseFloat(rootInset) > 0) {
+			this.element.style.setProperty("--amll-lyric-line-inset-x", rootInset);
+		}
+		if (Number.isFinite(this._baseFontSize) && this._baseFontSize > 0) {
+			this.element.style.setProperty(
+				"--amll-lyric-line-root-font-size",
+				`${this._baseFontSize}px`,
+			);
+		}
 		this.rebuildStyle();
 	}
 
@@ -121,6 +135,10 @@ export class DomLyricPlayer extends LyricPlayerBase {
 	constructor() {
 		super();
 		this.onResize();
+		// 跨过响应式断点时根内缩可能改变而播放器尺寸不变，需主动刷新已解析的 px 基准。
+		window.addEventListener("resize", () => this.onResize(), {
+			signal: this.abortController.signal,
+		});
 		this.element.classList.add("amll-lyric-player", "dom");
 		if (this.disableSpring) {
 			this.element.classList.add(styles.disableSpring);

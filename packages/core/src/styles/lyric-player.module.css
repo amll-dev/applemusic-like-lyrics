@@ -63,8 +63,22 @@
 .lyricLine.lyricLineLeaf {
 	position: absolute;
 	top: 0;
-	left: calc(var(--lyric-line-padding-x) - 0.2em);
-	width: calc(100% - var(--lyric-line-padding-x) * 2);
+	/* 横向内缩与左右 padding 都以播放器根字号为基准，不能用叶子自身的 em：
+	 * 背景人声字号更小，否则会得到不同的 left、padding 和更宽的内容盒。 */
+	--amll-lyric-leaf-inline-padding: calc(
+		var(--amll-lyric-line-root-font-size, 1em) *
+		0.2
+	);
+	left: calc(
+		var(--amll-lyric-line-inset-x, var(--lyric-line-padding-x)) -
+		var(--amll-lyric-leaf-inline-padding)
+	);
+	width: calc(
+		100% -
+		var(--amll-lyric-line-inset-x, var(--lyric-line-padding-x)) *
+		2
+	);
+	padding-inline: var(--amll-lyric-leaf-inline-padding);
 	min-width: 0;
 	max-width: none;
 	margin: 0;
