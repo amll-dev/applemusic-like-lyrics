@@ -73,8 +73,10 @@ interface PlayerLayoutState {
  */
 interface PlayerScrollState {
 	/** 是否处于用户滚动过，尚未回归自动对齐的状态 */
+	/** 是否因用户滚动而暂停自动跟随。 */
 	isAutoAlignSuspended: boolean;
-	isTouchScrolled: boolean;
+	/** 挂起的输入来源；决定一次 seek 是否保留用户滚动位置。 */
+	suspendedBy: ScrollInputType | null;
 }
 
 /**
