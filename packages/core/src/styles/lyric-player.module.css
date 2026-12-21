@@ -56,6 +56,12 @@
 	}
 }
 
+.lyricDuetLine {
+	text-align: right;
+	/* 右对齐（对唱右侧）行以自身右边缘的中点为缩放原点，保持中心线不偏移。 */
+	transform-origin: right center;
+}
+
 /*
  * 歌词叶子直接挂在播放器下。位置由 JS 写入独立的 translate，缩放由 scale 写入，
  * 这里只声明静态盒模型；没有任何逐组 wrapper 参与文档流或设置子项宽度。
@@ -98,12 +104,15 @@
 	&:active {
 		background-color: var(--amll-lp-hover-bg-color, #ffffff05);
 	}
-}
 
-.lyricDuetLine {
-	text-align: right;
-	/* 右对齐（对唱右侧）行以自身右边缘的中点为缩放原点，保持中心线不偏移。 */
-	transform-origin: right center;
+	&.lyricDuetLine {
+		left: unset;
+		right: calc(
+			var(--amll-lyric-line-inset-x, var(--lyric-line-padding-x)) -
+			var(--amll-lyric-leaf-inline-padding)
+		);
+		transform-origin: right center;
+	}
 }
 
 .lyricMainLine {
