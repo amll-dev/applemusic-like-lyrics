@@ -237,10 +237,14 @@ const globalScope = globalThis as unknown as Record<
 	symbol,
 	LyricPlayerHotRegistry | undefined
 >;
-const hotRegistry = (globalScope[hotRegistryKey] ??= {
-	remounters: new Set(),
-	createPlayer: () => new CoreLyricPlayer(),
-});
+let hotRegistry = globalScope[hotRegistryKey];
+if (!hotRegistry) {
+	hotRegistry = {
+		remounters: new Set(),
+		createPlayer: () => new CoreLyricPlayer(),
+	};
+	globalScope[hotRegistryKey] = hotRegistry;
+}
 hotRegistry.createPlayer = () => new CoreLyricPlayer();
 
 interface LyricPlayerHotContext {

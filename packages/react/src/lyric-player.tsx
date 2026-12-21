@@ -225,6 +225,7 @@ export const LyricPlayer: ForwardRefExoticComponent<
 		const currentTimeRef = useRef(currentTime);
 		const prevLyricLinesRef = useRef(lyricLines);
 
+		// biome-ignore lint/correctness/useExhaustiveDependencies: HMR_MOUNT_TOKEN 在每次模块热替换时都是新对象，专门用于强制重建核心实例
 		useLayoutEffect(() => {
 			const newPlayer = new (lyricPlayer ?? DefaultLyricPlayer)();
 			setCorePlayer(newPlayer);
