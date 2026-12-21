@@ -159,7 +159,6 @@ export abstract class InterludeDotsBase implements Disposable {
 			return this.phase === "performing";
 		}
 
-		this.cancelFadeOut();
 		this.startTime = startTime;
 		this.endTime = endTime;
 		this.currentTime = currentTime ?? startTime;
@@ -233,9 +232,7 @@ export abstract class InterludeDotsBase implements Disposable {
 		}
 
 		if (immediate || !this.playing) {
-			// 淡出中的快照仍然可见；先取消阶段仍必须强制派发一次隐藏帧。
-			this.cancelFadeOut();
-			this.hidePerformance(true);
+			this.hidePerformance();
 			return;
 		}
 
@@ -375,18 +372,6 @@ export abstract class InterludeDotsBase implements Disposable {
 	 */
 	private enterIdle(): void {
 		this.phase = "idle";
-	}
-
-	/**
-	 * 取消正在进行的淡出
-	 *
-	 * 只清掉淡出阶段，演出阶段保持原样，随后的收尾仍需据此判断
-	 * 是否有可见内容要派发隐藏快照
-	 */
-	private cancelFadeOut(): void {
-		if (this.phase === "fading") {
-			this.enterIdle();
-		}
 	}
 
 	/**
