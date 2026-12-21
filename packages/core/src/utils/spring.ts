@@ -91,12 +91,12 @@ export class Spring {
 		const delaySecs = delay / 1000;
 		if (delaySecs > 0) {
 			this.queueParams = {
-				...(this.queuePosition ?? {}),
+				...(this.queueParams ?? {}),
 				...params,
 				time: delaySecs,
 			};
 		} else {
-			this.queuePosition = undefined;
+			this.queueParams = undefined;
 			this.params = {
 				...this.params,
 				...params,
