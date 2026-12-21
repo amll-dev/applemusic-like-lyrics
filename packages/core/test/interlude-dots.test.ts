@@ -3,7 +3,6 @@ import {
 	InterludeDotsBase,
 	type InterludeDotsSnapshot,
 } from "#lyric/base/interlude-dots.ts";
-import { Duration, MediaTime } from "#utils/time.ts";
 
 interface RenderRecord {
 	readonly snapshot: InterludeDotsSnapshot;
@@ -40,16 +39,16 @@ class TestInterludeDots extends InterludeDotsBase {
 	}
 }
 
-function range(startMs: number, endMs: number): [MediaTime, MediaTime] {
-	return [MediaTime.fromMillis(startMs), MediaTime.fromMillis(endMs)];
+function range(startMs: number, endMs: number): [number, number] {
+	return [startMs, endMs];
 }
 
-function time(ms: number): MediaTime {
-	return MediaTime.fromMillis(ms);
+function time(ms: number): number {
+	return ms;
 }
 
-function dur(ms: number): Duration {
-	return Duration.fromMillis(ms);
+function dur(ms: number): number {
+	return ms;
 }
 
 describe("InterludeDotsBase - Lifecycle and Contract", () => {
@@ -273,7 +272,7 @@ describe("InterludeDotsBase - Playback Control and Time Progression", () => {
 		);
 	});
 
-	it("re-renders current state on Duration.ZERO without advancing time", () => {
+	it("re-renders current state on 0 without advancing time", () => {
 		const dots = new TestInterludeDots();
 
 		dots.setInterlude(range(0, 10000), time(0), false, -1);

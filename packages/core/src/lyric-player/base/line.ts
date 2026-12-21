@@ -1,7 +1,6 @@
 import type { Disposable, LyricLine, LyricWord } from "#interfaces";
 import { isCJK } from "#utils/is-cjk.ts";
 import { Spring } from "#utils/spring.ts";
-import { Duration } from "#utils/time.ts";
 import { LyricLineRenderMode } from "./consts.ts";
 
 interface LineTransforms {
@@ -17,7 +16,7 @@ export abstract class LyricLineBase extends EventTarget implements Disposable {
 	protected scale = 1;
 	protected blur = 0;
 	protected opacity = 1;
-	protected delay: Duration = Duration.ZERO;
+	protected delay: number = 0;
 
 	protected isUiDirty = true;
 
@@ -43,6 +42,7 @@ export abstract class LyricLineBase extends EventTarget implements Disposable {
 			: null;
 
 	abstract getLine(): LyricLine;
+	abstract getElement(): HTMLElement;
 	abstract enable(time?: number, shouldPlay?: boolean): void;
 	abstract disable(): void;
 	abstract resume(): void;
@@ -54,7 +54,7 @@ export abstract class LyricLineBase extends EventTarget implements Disposable {
 		scale: number = this.scale,
 		opacity: number = this.opacity,
 		blur: number = this.blur,
-		delay: Duration = Duration.ZERO,
+		delay: number = 0,
 		_mode: LyricLineRenderMode = LyricLineRenderMode.SOLID,
 		_inBrightnessWindow: boolean = true,
 	): void {
@@ -86,6 +86,6 @@ export abstract class LyricLineBase extends EventTarget implements Disposable {
 			word.word.trim().length > 1
 		);
 	}
-	abstract update(delta?: Duration): void;
+	abstract update(delta?: number): void;
 	dispose(): void {}
 }

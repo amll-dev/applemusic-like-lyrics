@@ -3,7 +3,6 @@ import type { LyricWord } from "#interfaces";
 import { clamp01, clampPositive } from "#utils/clamp.ts";
 import { createMatrix4, matrix4ToCSS, scaleMatrix4 } from "#utils/matrix.ts";
 
-//#region 工具函数和类型
 const ANIMATION_FRAME_QUANTITY = 32;
 
 const norNum = (min: number, max: number) => (x: number) =>
@@ -71,9 +70,7 @@ interface EmphasizeParams {
 	anchorCharCount: number;
 	animateDu: number;
 }
-//#endregion
 
-//#region 外部 API
 /**
  * 为单词元素的所有字符创建强调动画序列，
  * 该效果会使得逐个字符依次进行辉光缩放和上浮
@@ -99,9 +96,7 @@ export function createEmphasizeAnimation(
 
 	return result;
 }
-//#endregion
 
-//#region 参数计算
 function calculateEmphasizeParams(
 	options: EmphasizeAnimationOptions,
 ): EmphasizeParams {
@@ -143,9 +138,7 @@ function calculateEmphasizeParams(
 		animateDu,
 	};
 }
-//#endregion
 
-//#region 帧生成器
 function generateGlowKeyframes(
 	charIndex: number,
 	totalChars: number,
@@ -187,9 +180,7 @@ function generateFloatKeyframes(isBG: boolean): Keyframe[] {
 		};
 	});
 }
-//#endregion
 
-//#region 单字符动画实例化
 function createCharGlowAnimation(
 	el: HTMLElement,
 	charIndex: number,
@@ -240,4 +231,3 @@ function createCharFloatAnimation(
 
 	return float;
 }
-//#endregion

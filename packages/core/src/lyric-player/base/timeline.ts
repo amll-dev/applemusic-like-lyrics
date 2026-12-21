@@ -1,17 +1,14 @@
-import { Duration, MediaTime } from "#utils/time.ts";
-
 /**
  * 判定为间奏所需的最小空隙时长
  */
-const MIN_INTERLUDE_GAP = Duration.fromMillis(7000);
+const MIN_INTERLUDE_GAP = 7000;
 
-//#region 类型定义
 /**
  * 用于进度计算的最小歌词数据
  */
 export interface TimeBounds {
-	readonly startTime: MediaTime;
-	readonly endTime: MediaTime;
+	readonly startTime: number;
+	readonly endTime: number;
 }
 
 /**
@@ -21,12 +18,12 @@ export interface PlayerInterlude {
 	/**
 	 * 间奏开始时间，即此前全部歌词行中最晚的结束时间
 	 */
-	readonly startTime: MediaTime;
+	readonly startTime: number;
 
 	/**
 	 * 间奏结束时间，即间奏后第一行歌词的开始时间
 	 */
-	readonly endTime: MediaTime;
+	readonly endTime: number;
 
 	/**
 	 * 间奏点应插入的位置基准
@@ -52,7 +49,7 @@ export interface TimelineSnapshot {
 	 *
 	 * 例如给 InterludeDotsBase 计算播放动画的当前时间戳
 	 */
-	readonly currentTime: MediaTime;
+	readonly currentTime: number;
 
 	/**
 	 * 当前进度命中的、正在播放的歌词组
@@ -74,7 +71,7 @@ export interface TimelineSnapshot {
 	 * 取值始终落在 `[0, 歌词行数 - 1]` 内，没有歌词时为 `0`，因此可以直接用于索引
 	 *
 	 * @remarks
-	 * 仅在 {@link isFocusOnInterlude} 为 `false` 时有效
+	 * 仅在 {@link activeInterlude} 不存在时有效
 	 *
 	 * 间奏期间此值仍然指向间奏前的那一组歌词，此时应当改为对齐 {@link activeInterlude} 的间奏点
 	 */
@@ -101,11 +98,6 @@ export interface TimelineSnapshot {
 	 * 当前命中的间奏区间数据
 	 */
 	readonly activeInterlude?: PlayerInterlude;
-
-	/**
-	 * 当前是否应当聚焦在间奏点上
-	 */
-	readonly isFocusOnInterlude: boolean;
 }
 
 /**
@@ -125,29 +117,12 @@ export interface TimelineDiff {
 	/**
 	 * 标识本次同步的时间轴是否发生了跳转
 	 *
-	 * 在显式跳转 (`sync` 的 `forceSeek`) 或时间倒退时为 `true`
+	 * 仅在显式跳转 (`sync` 的 `forceSeek`) 时为 `true`。时间线不根据进度方向或推进量推断跳转。
 	 *
 	 * 例如跳转时使用更缓慢的弹簧参数 (参见 `spring.ts`)，
 	 * 以及在非触摸状态下重置滚动坐标系
 	 */
 	readonly isTimeJumped: boolean;
-
-	/**
-	 * 在当前时间进度下，最新被命中的、正在播放的歌词索引列表
-	 *
-	 * 用于通知 UI 哪些歌词行开始播放了
-	 */
-	readonly addedPlaying: ReadonlyArray<number>;
-
-	/**
-	 * 在当前时间进度下，刚刚脱离正在播放状态的歌词索引列表，
-	 * 即上一帧还在播放、但本帧已不再命中其 `[startTime, endTime)` 的歌词行
-	 *
-	 * 正常播放时是时间越过了 `endTime`，跳转时也可能是跳到了 `startTime` 之前
-	 *
-	 * 用于通知 UI 侧哪些歌词行已结束，后续可能会转入高亮行以保持高亮状态
-	 */
-	readonly removedPlaying: ReadonlyArray<number>;
 
 	/**
 	 * 在当前帧中，需要变成高亮行的歌词索引列表
@@ -191,15 +166,13 @@ export interface TimelineDiff {
 type Mutable<T> = {
 	-readonly [P in keyof T]: T[P];
 };
-//#endregion
 
 export class TimelineController {
-	//#region 内部状态
 	private lyricBounds: readonly TimeBounds[] = [];
 	/**
 	 * 全部歌词行中最晚的结束时间，用于判定歌曲是否播放完毕
 	 */
-	private maxEndTime: MediaTime = MediaTime.ZERO;
+	private maxEndTime: number = 0;
 
 	/**
 	 * 预先计算的间奏区域
@@ -219,36 +192,30 @@ export class TimelineController {
 	private nextHighlightedSet: Set<number> = new Set();
 
 	private addedPlayingIds: number[] = [];
-	private removedPlayingIds: number[] = [];
 	private addedHighlightedIds: number[] = [];
 	private removedHighlightedIds: number[] = [];
 	private expiredHighlightedIds: number[] = [];
 
 	private readonly snapshot: Mutable<TimelineSnapshot> = {
-		currentTime: MediaTime.ZERO,
+		currentTime: 0,
 		playingGroups: this.playingGroupsSet,
 		highlightedGroups: this.highlightedGroupsSet,
 		scrollToIndex: 0,
 		latestHighlightedIndex: undefined,
 		isEndOfSong: false,
 		activeInterlude: undefined,
-		isFocusOnInterlude: false,
 	};
 
 	private readonly diff: Mutable<TimelineDiff> = {
 		hasChanged: false,
 		isTimeJumped: false,
-		addedPlaying: this.addedPlayingIds,
-		removedPlaying: this.removedPlayingIds,
 		addedHighlighted: this.addedHighlightedIds,
 		removedHighlighted: this.removedHighlightedIds,
 		isInterludeChanged: false,
 		isScrollToChanged: false,
 		isEndOfSongChanged: false,
 	};
-	//#endregion
 
-	//#region 外部 API
 	/**
 	 * 提前设置好歌词的时间数据，内部会根据此数据来进行时间线推导，同时预计算间奏区间
 	 *
@@ -261,9 +228,9 @@ export class TimelineController {
 
 		// 歌词行按开始时间排序，末行的结束时间不一定是最大值
 		// 例如末尾存在时间上被前一行包住的重叠行，因此单独预计算一次
-		let maxEnd = MediaTime.ZERO;
+		let maxEnd = 0;
 		for (const bound of bounds) {
-			maxEnd = MediaTime.max(maxEnd, bound.endTime);
+			maxEnd = Math.max(maxEnd, bound.endTime);
 		}
 		this.maxEndTime = maxEnd;
 
@@ -298,25 +265,21 @@ export class TimelineController {
 	 * 4. 发生跳转，此时按跳转后的时间重新推导
 	 *
 	 * @param time 当前播放时间
-	 * @param forceSeek 这次时间变化是否由跳转触发
+	 * @param forceSeek 这次时间变化是否由调用方显式标记为跳转
 	 * @returns 相对上一帧的增量变化
 	 */
-	public sync(time: MediaTime, forceSeek = false): TimelineDiff {
+	public sync(time: number, forceSeek = false): TimelineDiff {
 		this.addedPlayingIds.length = 0;
-		this.removedPlayingIds.length = 0;
 		this.addedHighlightedIds.length = 0;
 		this.removedHighlightedIds.length = 0;
 
 		const prevInterlude = this.snapshot.activeInterlude;
-		const prevFocusOnInterlude = this.snapshot.isFocusOnInterlude;
 		const prevScrollToIndex = this.snapshot.scrollToIndex;
 		const prevEndOfSong = this.snapshot.isEndOfSong;
 
-		// 时间倒退时一律按跳转处理，因为 performPlayback 会保存上次扫描停止的位置，
-		// 下次从该位置继续扫描以提高性能，若时间倒退，倒退到的行可能位于
-		// 扫描位置之前，只能重新推导
-		const isTimeRetreating = time < this.snapshot.currentTime;
-		const isJump = forceSeek || isTimeRetreating;
+		// 只接受调用方的显式标记，不根据时间方向或推进量猜测跳转。
+		// 调用方在进度不连续时必须传入 forceSeek，否则 playbackCursor 会按连续推进处理。
+		const isJump = forceSeek;
 
 		// 间奏命中情况需要先于歌词状态确定
 		// Seek 时要按同样的规则决定是否保留已经唱完的行，需要提前知道结果
@@ -342,22 +305,16 @@ export class TimelineController {
 			this.flushAllHighlighted();
 		}
 
-		this.updateInterludeFocus(activeInterlude);
-
 		const isInterludeChanged = prevInterlude !== activeInterlude;
-		const isFocusChanged =
-			prevFocusOnInterlude !== this.snapshot.isFocusOnInterlude;
 		const isScrollToChanged = prevScrollToIndex !== this.snapshot.scrollToIndex;
 		const isEndOfSongChanged = isPastLastLine !== prevEndOfSong;
 
 		const hasChanged =
 			isJump ||
 			this.addedPlayingIds.length > 0 ||
-			this.removedPlayingIds.length > 0 ||
 			this.addedHighlightedIds.length > 0 ||
 			this.removedHighlightedIds.length > 0 ||
 			isInterludeChanged ||
-			isFocusChanged ||
 			isScrollToChanged ||
 			isEndOfSongChanged;
 
@@ -383,13 +340,11 @@ export class TimelineController {
 
 		return this.diff;
 	}
-	//#endregion
 
-	//#region 时间线推导
 	/**
 	 * 处理正常播放时的时间线推导
 	 */
-	private performPlayback(time: MediaTime): void {
+	private performPlayback(time: number): void {
 		// 我在这里定义了歌词的不同状态：
 		// 播放行：只要当前时间落在 [startTime, endTime) 内，就是在播放行，播放行是高亮行的子集
 		// 高亮行：UI 层真正看到的高亮状态
@@ -403,7 +358,6 @@ export class TimelineController {
 			const bound = this.lyricBounds[lastPlayingId];
 			if (!bound || time < bound.startTime || bound.endTime <= time) {
 				this.playingGroupsSet.delete(lastPlayingId);
-				this.removedPlayingIds.push(lastPlayingId);
 			}
 		}
 
@@ -482,7 +436,7 @@ export class TimelineController {
 	 * @param dropLingeringWhenIdle 在没有任何行正在播放时，是否丢弃那些已经唱完、
 	 * 但在正常播放中仍会保持高亮的行，用于在间奏和播放完时清空高亮行
 	 */
-	private performSeek(time: MediaTime, dropLingeringWhenIdle: boolean): void {
+	private performSeek(time: number, dropLingeringWhenIdle: boolean): void {
 		const nextPlaying = this.nextPlayingSet;
 		const nextHighlighted = this.nextHighlightedSet;
 		nextPlaying.clear();
@@ -563,7 +517,6 @@ export class TimelineController {
 		for (const id of this.playingGroupsSet) {
 			if (!this.nextPlayingSet.has(id)) {
 				this.playingGroupsSet.delete(id);
-				this.removedPlayingIds.push(id);
 			}
 		}
 		for (const id of this.nextPlayingSet) {
@@ -600,9 +553,7 @@ export class TimelineController {
 		}
 		this.highlightedGroupsSet.clear();
 	}
-	//#endregion
 
-	//#region 间奏计算
 	/**
 	 * 预计算全部间奏区间
 	 * @param bounds 按 `startTime` 升序排列的歌词时间边界
@@ -614,7 +565,7 @@ export class TimelineController {
 		const interludes: PlayerInterlude[] = [];
 
 		// 已扫描过的歌词行中最晚的结束时间
-		let maxEnd = MediaTime.ZERO;
+		let maxEnd = 0;
 
 		// 歌词行只保证按 `startTime` 升序，前一行的 `endTime` 并不等于此前
 		// 所有行的最晚结束时间 (例如多行高亮的情况)
@@ -623,12 +574,12 @@ export class TimelineController {
 		// 任何歌词行都不重叠
 		for (let i = -1; i < bounds.length - 1; i++) {
 			if (i >= 0) {
-				maxEnd = MediaTime.max(maxEnd, bounds[i].endTime);
+				maxEnd = Math.max(maxEnd, bounds[i].endTime);
 			}
 
-			const gapEnd = MediaTime.max(maxEnd, bounds[i + 1].startTime);
+			const gapEnd = Math.max(maxEnd, bounds[i + 1].startTime);
 
-			if (MediaTime.since(gapEnd, maxEnd) >= MIN_INTERLUDE_GAP) {
+			if (gapEnd - maxEnd >= MIN_INTERLUDE_GAP) {
 				interludes.push({
 					startTime: maxEnd,
 					endTime: gapEnd,
@@ -647,7 +598,7 @@ export class TimelineController {
 	 * @returns 命中的间奏区间，未命中时为 undefined
 	 */
 	private resolveActiveInterlude(
-		time: MediaTime,
+		time: number,
 		isSeek: boolean,
 	): PlayerInterlude | undefined {
 		if (this.precalculatedInterludes.length === 0) return undefined;
@@ -697,20 +648,6 @@ export class TimelineController {
 	}
 
 	/**
-	 * 根据间奏命中情况和当前高亮状态推导是否应当聚焦间奏点
-	 *
-	 * 处于间奏区域且没有任何歌词高亮时聚焦间奏点，否则交还给歌词行
-	 *
-	 * @param activeInterlude 当前命中的间奏区间
-	 */
-	private updateInterludeFocus(activeInterlude?: PlayerInterlude): void {
-		this.snapshot.isFocusOnInterlude =
-			!!activeInterlude && this.highlightedGroupsSet.size === 0;
-	}
-	//#endregion
-
-	//#region 重置
-	/**
 	 * 清空全部推导状态，回到时间原点
 	 */
 	private reset(): void {
@@ -722,12 +659,10 @@ export class TimelineController {
 		this.nextPlayingSet.clear();
 		this.nextHighlightedSet.clear();
 
-		this.snapshot.currentTime = MediaTime.ZERO;
+		this.snapshot.currentTime = 0;
 		this.snapshot.scrollToIndex = 0;
 		this.snapshot.latestHighlightedIndex = undefined;
 		this.snapshot.isEndOfSong = false;
 		this.snapshot.activeInterlude = undefined;
-		this.snapshot.isFocusOnInterlude = false;
 	}
-	//#endregion
 }

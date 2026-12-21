@@ -366,7 +366,14 @@ const PrebuiltCoreLyricPlayer: FC<{
 	alignAnchor: "center" | "bottom" | "top";
 	bottomLine?: React.ReactNode;
 	optimizeOptions?: OptimizeLyricOptions;
-}> = ({ alignPosition, alignAnchor, bottomLine, optimizeOptions }) => {
+	isSeeking?: boolean;
+}> = ({
+	alignPosition,
+	alignAnchor,
+	bottomLine,
+	optimizeOptions,
+	isSeeking,
+}) => {
 	const amllPlayerRef = useRef<LyricPlayerRef>(null);
 	const musicIsPlaying = useAtomValue(musicPlayingAtom);
 	const lyricLines = useAtomValue(musicLyricLinesAtom);
@@ -458,6 +465,7 @@ const PrebuiltCoreLyricPlayer: FC<{
 			alignPosition={alignPosition}
 			alignAnchor={alignAnchor}
 			currentTime={musicPlayingPosition}
+			isSeeking={isSeeking}
 			lyricLines={processedLyricLines}
 			optimizeOptions={optimizeOptions}
 			enableBlur={enableLyricLineBlurEffect}
@@ -547,6 +555,14 @@ export interface PrebuiltLyricPlayerProps extends HTMLProps<HTMLDivElement> {
 	bottomLineSlot?: React.ReactNode;
 	optimizeOptions?: OptimizeLyricOptions;
 	/**
+	 * 本次 `visibleMusicPlayingPositionAtom` 对应的进度推送是否为一次跳转。
+	 *
+	 * 宿主在拖动进度、切歌或手动定位时必须将它与新的位置在同一次状态更新中传入；
+	 * 普通逐帧播放进度保持 `false`。组件不会自行推断跳转。
+	 * 该标记只作用于同一批更新中的进度值，不表示一个会持续的状态。
+	 */
+	isSeeking?: boolean;
+	/**
 	 * 布局中封面容器的 ref，可作为共享元素过渡的锚点
 	 *
 	 * 该容器包含沉浸布局的遮罩，但不包含封面自身的暂停缩放。
@@ -623,6 +639,7 @@ export const PrebuiltLyricPlayer: FC<PrebuiltLyricPlayerProps> = ({
 	className,
 	bottomLineSlot,
 	optimizeOptions,
+	isSeeking,
 	coverFrameRef,
 	coverProps,
 	controlThumbProps,
@@ -871,6 +888,7 @@ export const PrebuiltLyricPlayer: FC<PrebuiltLyricPlayerProps> = ({
 						alignAnchor={alignAnchor}
 						bottomLine={bottomLineSlot}
 						optimizeOptions={optimizeOptions}
+						isSeeking={isSeeking}
 					/>
 				}
 				hideLyric={hideLyricView}

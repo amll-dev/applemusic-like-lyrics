@@ -1,6 +1,5 @@
 import type { Disposable, HasElement } from "#interfaces";
 import type { Spring } from "#utils/spring.ts";
-import type { Duration } from "#utils/time.ts";
 
 /** 底栏的位移动画弹簧 */
 export interface BottomLineTransforms {
@@ -51,12 +50,12 @@ export interface BottomLine extends HasElement, Disposable {
 		top?: number,
 		blur?: number,
 		immediate?: boolean,
-		delay?: Duration,
+		delay?: number,
 	): void;
 
 	/**
 	 * 逐帧推进弹簧动画并应用样式
 	 * @param delta 距离上一次调用的时长
 	 */
-	update(delta?: Duration): void;
+	update(delta?: number): void;
 }

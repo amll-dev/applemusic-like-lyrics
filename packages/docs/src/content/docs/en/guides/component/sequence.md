@@ -132,7 +132,7 @@ You still need to provide these states:
 | Current progress | `currentTime`     | Synced from audio with `requestAnimationFrame` during playback |
 | Playback state   | `playing`         | Pauses or resumes the lyric component's internal presentation  |
 
-The React binding additionally provides an `isSeeking` prop, which maps to the second parameter of `setCurrentTime`. The Vue binding is currently less complete and does not have a corresponding prop. Automatic derivation is enabled by default for both, so syncing `currentTime` is generally enough; see [Seeking and Progress Alignment](./seeking#react-and-vue-bindings) for details. We will continue improving the Vue binding functionality and usage experience in upcoming versions.
+Both the React and Vue bindings provide an `isSeeking` prop, which maps to the second parameter of `setCurrentTime`. Pass the new `currentTime` together with `isSeeking: true` for a jump; keep `false` for regular frame-by-frame updates. The player does not infer seeks itself; see [Seeking and Progress Alignment](./seeking) for details.
 
 If `disabled` is set, the binding no longer manages frame-by-frame animation. In that case, you can access the underlying `lyricPlayer` through a component ref and call `update` yourself, just like with the vanilla API.
 
@@ -165,5 +165,5 @@ If you use the React or Vue bindings, the component automatically calls the unde
 - During playback, `currentTime` is synced with `requestAnimationFrame`.
 - In vanilla usage, `update(delta)` is called frame by frame.
 - Pause, resume, and playback end are synced to `pause()` / `resume()` or `playing`.
-- Seeks are recognized automatically by default; when you know a seek happened, you can additionally use the seek flag to mark it explicitly.
+- The host distinguishes seeks from continuous progress: pass the seek flag explicitly for dragging, track changes, and discontinuous catch-up.
 - On unmount, cancel animation frames, remove event listeners, and dispose the component.

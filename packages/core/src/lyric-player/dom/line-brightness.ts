@@ -1,7 +1,6 @@
 import type { Disposable } from "#interfaces";
 import styles from "#styles/lyric-player.module.css";
 
-//#region 类型定义
 /**
  * 副本定位所需的几何偏移属性，基于原件自身的边框盒（Border Box）计算得出
  */
@@ -10,7 +9,6 @@ interface Geometry {
 	readonly left: string;
 	readonly right: string;
 }
-//#endregion
 
 /**
  * 高亮状态结束后的副本最小保留时长（毫秒）。
@@ -36,7 +34,6 @@ const BRIGHTNESS_SETTLE_MS = 500;
  * 即可使副本盒由浏览器自动求解并与原件边框盒严格重合。
  */
 export class LineBrightness implements Disposable {
-	//#region 内部状态
 	private dim?: HTMLElement;
 	/**
 	 * 副本定位所需的几何参数缓存。
@@ -63,14 +60,12 @@ export class LineBrightness implements Disposable {
 
 	/** 该实例是否已彻底销毁 */
 	private isDisposed = false;
-	//#endregion
 
 	constructor(
 		private readonly main: HTMLElement,
 		private readonly enabled = true,
 	) {}
 
-	//#region 外部 API
 	/**
 	 * 当前实例是否已被彻底销毁
 	 */
@@ -274,9 +269,7 @@ export class LineBrightness implements Disposable {
 		this.main.classList.remove(styles.lyricMainLineBright);
 		this.main.style.transition = "";
 	}
-	//#endregion
 
-	//#region 内部测量与几何解算
 	/**
 	 * 测量原件 Border Box 相对于父级内 Padding Box 的定位偏移量。
 	 *
@@ -332,9 +325,7 @@ export class LineBrightness implements Disposable {
 	private static parsePx(value: string): number | undefined {
 		return value.endsWith("px") ? Number.parseFloat(value) : undefined;
 	}
-	//#endregion
 
-	//#region 样式状态
 	/**
 	 * 切换原件的亮层形态
 	 *
@@ -406,5 +397,4 @@ export class LineBrightness implements Disposable {
 		this.dim?.remove();
 		this.dim = undefined;
 	}
-	//#endregion
 }

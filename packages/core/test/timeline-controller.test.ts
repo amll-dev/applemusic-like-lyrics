@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { TimeBounds } from "#lyric/base/timeline.ts";
 import { TimelineController } from "#lyric/base/timeline.ts";
-import { MediaTime } from "#utils/time.ts";
 
 function bounds(...ranges: [number, number][]): TimeBounds[] {
 	return ranges.map(([startTime, endTime]) => ({
-		startTime: MediaTime.fromMillis(startTime),
-		endTime: MediaTime.fromMillis(endTime),
+		startTime: startTime,
+		endTime: endTime,
 	}));
 }
 
@@ -17,7 +16,7 @@ function makeController(...ranges: [number, number][]): TimelineController {
 }
 
 function tick(controller: TimelineController, ms: number, forceSeek = false) {
-	return controller.sync(MediaTime.fromMillis(ms), forceSeek);
+	return controller.sync(ms, forceSeek);
 }
 
 function highlighted(controller: TimelineController): number[] {
@@ -28,8 +27,8 @@ function playing(controller: TimelineController): number[] {
 	return [...controller.getSnapshot().playingGroups].sort((a, b) => a - b);
 }
 
-function millis(time: MediaTime | undefined): number | undefined {
-	return time === undefined ? undefined : MediaTime.asMillis(time);
+function millis(time: number | undefined): number | undefined {
+	return time === undefined ? undefined : time;
 }
 
 describe("TimelineController highlight lifecycle", () => {
@@ -150,7 +149,7 @@ describe("TimelineController interludes", () => {
 
 		const snapshot = c.getSnapshot();
 		expect(snapshot.activeInterlude?.anchorLineIndex).toBe(0);
-		expect(snapshot.isFocusOnInterlude).toBe(true);
+		expect(snapshot.activeInterlude !== undefined).toBe(true);
 		expect(snapshot.latestHighlightedIndex).toBeUndefined();
 	});
 
@@ -164,7 +163,7 @@ describe("TimelineController interludes", () => {
 		expect(c.getSnapshot().activeInterlude).toBeUndefined();
 		expect(playing(c)).toEqual([0]);
 		expect(highlighted(c)).toEqual([0, 1]);
-		expect(c.getSnapshot().isFocusOnInterlude).toBe(false);
+		expect(c.getSnapshot().activeInterlude !== undefined).toBe(false);
 
 		const diff = tick(c, 10000);
 		const interlude = c.getSnapshot().activeInterlude;
@@ -174,11 +173,11 @@ describe("TimelineController interludes", () => {
 		expect(interlude?.anchorLineIndex).toBe(1);
 		expect(highlighted(c)).toEqual([]);
 		expect([...diff.removedHighlighted].sort((a, b) => a - b)).toEqual([0, 1]);
-		expect(c.getSnapshot().isFocusOnInterlude).toBe(true);
+		expect(c.getSnapshot().activeInterlude !== undefined).toBe(true);
 
 		tick(c, 18000);
 		expect(highlighted(c)).toEqual([2]);
-		expect(c.getSnapshot().isFocusOnInterlude).toBe(false);
+		expect(c.getSnapshot().activeInterlude !== undefined).toBe(false);
 	});
 
 	it("does not produce interlude when overlapping lines fill the gap", () => {
@@ -196,7 +195,7 @@ describe("TimelineController interludes", () => {
 		expect(c.getSnapshot().activeInterlude).toBeUndefined();
 		expect(playing(c)).toEqual([]);
 		expect(highlighted(c)).toEqual([0, 1]);
-		expect(c.getSnapshot().isFocusOnInterlude).toBe(false);
+		expect(c.getSnapshot().activeInterlude !== undefined).toBe(false);
 
 		tick(c, 11000);
 		expect(highlighted(c)).toEqual([2]);
@@ -382,7 +381,7 @@ describe("TimelineController seek", () => {
 		tick(c, 3000, true);
 		expect(highlighted(c)).toEqual([]);
 		expect(c.getSnapshot().activeInterlude?.anchorLineIndex).toBe(0);
-		expect(c.getSnapshot().isFocusOnInterlude).toBe(true);
+		expect(c.getSnapshot().activeInterlude !== undefined).toBe(true);
 		expect(c.getSnapshot().scrollToIndex).toBe(0);
 	});
 
@@ -400,7 +399,7 @@ describe("TimelineController seek", () => {
 		const seeked = makeController(...ranges);
 		tick(seeked, 3000, true);
 		expect(seeked.getSnapshot().scrollToIndex).toBe(0);
-		expect(seeked.getSnapshot().isFocusOnInterlude).toBe(true);
+		expect(seeked.getSnapshot().activeInterlude !== undefined).toBe(true);
 		expect(highlighted(seeked)).toEqual([]);
 	});
 
@@ -409,7 +408,7 @@ describe("TimelineController seek", () => {
 
 		tick(c, 1000, true);
 		expect(c.getSnapshot().activeInterlude?.anchorLineIndex).toBe(-1);
-		expect(c.getSnapshot().isFocusOnInterlude).toBe(true);
+		expect(c.getSnapshot().activeInterlude !== undefined).toBe(true);
 		expect(c.getSnapshot().scrollToIndex).toBe(0);
 	});
 
@@ -441,15 +440,17 @@ describe("TimelineController seek", () => {
 		expect(c.getSnapshot().scrollToIndex).toBe(1);
 	});
 
-	it("treats time regression as a seek jump", () => {
+	it("does not infer a jump from time regression; only the explicit flag triggers seek", () => {
 		const c = makeController([0, 1000], [3000, 4000]);
 
 		tick(c, 3500);
 		expect(highlighted(c)).toEqual([1]);
 
-		const diff = tick(c, 500);
-		expect(diff.hasChanged).toBe(true);
-		expect(diff.isTimeJumped).toBe(true);
+		const implicitDiff = tick(c, 500);
+		expect(implicitDiff.isTimeJumped).toBe(false);
+
+		const explicitDiff = tick(c, 500, true);
+		expect(explicitDiff.isTimeJumped).toBe(true);
 		expect(highlighted(c)).toEqual([0]);
 	});
 
@@ -477,8 +478,6 @@ describe("TimelineController seek diff", () => {
 		expect(playing(c)).toEqual([0]);
 		expect(highlighted(c)).toEqual([0, 1]);
 
-		expect([...diff.addedPlaying]).toEqual([]);
-		expect([...diff.removedPlaying]).toEqual([1]);
 		expect([...diff.addedHighlighted]).toEqual([]);
 		expect([...diff.removedHighlighted]).toEqual([]);
 	});
@@ -492,8 +491,6 @@ describe("TimelineController seek diff", () => {
 
 		for (const ms of [4500, 5000, 5500]) {
 			const diff = tick(c, ms, true);
-			expect([...diff.addedPlaying]).toEqual([]);
-			expect([...diff.removedPlaying]).toEqual([]);
 			expect([...diff.addedHighlighted]).toEqual([]);
 			expect([...diff.removedHighlighted]).toEqual([]);
 			expect(diff.hasChanged).toBe(true);
@@ -575,8 +572,6 @@ describe("TimelineController diff flags", () => {
 		expect(diff.isTimeJumped).toBe(false);
 		expect(diff.isScrollToChanged).toBe(false);
 		expect(diff.isInterludeChanged).toBe(false);
-		expect([...diff.addedPlaying]).toEqual([]);
-		expect([...diff.removedPlaying]).toEqual([]);
 		expect([...diff.addedHighlighted]).toEqual([]);
 		expect([...diff.removedHighlighted]).toEqual([]);
 	});
@@ -586,8 +581,6 @@ describe("TimelineController diff flags", () => {
 
 		tick(c, 500);
 		const diff = tick(c, 3000);
-		expect([...diff.addedPlaying]).toEqual([1]);
-		expect([...diff.removedPlaying]).toEqual([0]);
 		expect([...diff.addedHighlighted]).toEqual([1]);
 		expect([...diff.removedHighlighted]).toEqual([0]);
 		expect(diff.isScrollToChanged).toBe(true);
@@ -636,7 +629,7 @@ describe("TimelineController interlude boundaries and multiple interludes", () =
 		expect(millis(interlude?.endTime)).toBe(8000);
 		expect(interlude?.anchorLineIndex).toBe(0);
 		expect(highlighted(c)).toEqual([]);
-		expect(c.getSnapshot().isFocusOnInterlude).toBe(true);
+		expect(c.getSnapshot().activeInterlude !== undefined).toBe(true);
 	});
 
 	it("does not form an interlude when gap is 1ms short of 7s, keeping previous line highlighted", () => {
@@ -649,7 +642,7 @@ describe("TimelineController interlude boundaries and multiple interludes", () =
 		expect(c.getSnapshot().activeInterlude).toBeUndefined();
 		expect(playing(c)).toEqual([]);
 		expect(highlighted(c)).toEqual([0]);
-		expect(c.getSnapshot().isFocusOnInterlude).toBe(false);
+		expect(c.getSnapshot().activeInterlude !== undefined).toBe(false);
 
 		tick(c, 3000);
 		expect(c.getSnapshot().activeInterlude).toBeUndefined();
@@ -666,12 +659,12 @@ describe("TimelineController interlude boundaries and multiple interludes", () =
 		expect(millis(interlude?.startTime)).toBe(0);
 		expect(millis(interlude?.endTime)).toBe(8000);
 		expect(highlighted(c)).toEqual([]);
-		expect(c.getSnapshot().isFocusOnInterlude).toBe(true);
+		expect(c.getSnapshot().activeInterlude !== undefined).toBe(true);
 		expect(c.getSnapshot().latestHighlightedIndex).toBeUndefined();
 
 		tick(c, 8000);
 		expect(highlighted(c)).toEqual([0]);
-		expect(c.getSnapshot().isFocusOnInterlude).toBe(false);
+		expect(c.getSnapshot().activeInterlude !== undefined).toBe(false);
 	});
 
 	it("hits multiple interludes sequentially and transitions properly", () => {
@@ -682,38 +675,38 @@ describe("TimelineController interlude boundaries and multiple interludes", () =
 
 		tick(c, 3000);
 		expect(c.getSnapshot().activeInterlude?.anchorLineIndex).toBe(0);
-		expect(c.getSnapshot().isFocusOnInterlude).toBe(true);
+		expect(c.getSnapshot().activeInterlude !== undefined).toBe(true);
 		expect(highlighted(c)).toEqual([]);
 
 		expect(tick(c, 9000).isInterludeChanged).toBe(true);
 		expect(highlighted(c)).toEqual([1]);
-		expect(c.getSnapshot().isFocusOnInterlude).toBe(false);
+		expect(c.getSnapshot().activeInterlude !== undefined).toBe(false);
 
 		const diff = tick(c, 10000);
 		expect(diff.isInterludeChanged).toBe(true);
 		expect(c.getSnapshot().activeInterlude?.anchorLineIndex).toBe(1);
 		expect(highlighted(c)).toEqual([]);
-		expect(c.getSnapshot().isFocusOnInterlude).toBe(true);
+		expect(c.getSnapshot().activeInterlude !== undefined).toBe(true);
 
 		tick(c, 14000);
-		expect(c.getSnapshot().isFocusOnInterlude).toBe(true);
+		expect(c.getSnapshot().activeInterlude !== undefined).toBe(true);
 
 		tick(c, 18000);
 		expect(highlighted(c)).toEqual([2]);
-		expect(c.getSnapshot().isFocusOnInterlude).toBe(false);
+		expect(c.getSnapshot().activeInterlude !== undefined).toBe(false);
 	});
 
 	it("resumes lyrics when playback reaches the end of an interlude entered via seek", () => {
 		const c = makeController([0, 1000], [9000, 10000]);
 
 		tick(c, 3000, true);
-		expect(c.getSnapshot().isFocusOnInterlude).toBe(true);
+		expect(c.getSnapshot().activeInterlude !== undefined).toBe(true);
 		expect(highlighted(c)).toEqual([]);
 
 		tick(c, 9000);
 		expect(c.getSnapshot().activeInterlude).toBeUndefined();
 		expect(highlighted(c)).toEqual([1]);
-		expect(c.getSnapshot().isFocusOnInterlude).toBe(false);
+		expect(c.getSnapshot().activeInterlude !== undefined).toBe(false);
 	});
 });
 
@@ -807,14 +800,14 @@ describe("TimelineController lyrics reload", () => {
 		const c = makeController([0, 1000], [9000, 10000]);
 		tick(c, 3000);
 		expect(c.getSnapshot().activeInterlude).toBeDefined();
-		expect(c.getSnapshot().isFocusOnInterlude).toBe(true);
+		expect(c.getSnapshot().activeInterlude !== undefined).toBe(true);
 
 		c.setTimeBounds(bounds([0, 1000], [2000, 3000]));
 		const s = c.getSnapshot();
 		expect(millis(s.currentTime)).toBe(0);
 		expect(s.isEndOfSong).toBe(false);
 		expect(s.activeInterlude).toBeUndefined();
-		expect(s.isFocusOnInterlude).toBe(false);
+		expect(s.activeInterlude !== undefined).toBe(false);
 		expect(s.latestHighlightedIndex).toBeUndefined();
 		expect(s.scrollToIndex).toBe(0);
 		expect(playing(c)).toEqual([]);
@@ -826,5 +819,19 @@ describe("TimelineController lyrics reload", () => {
 		expect(c.getSnapshot().activeInterlude).toBeUndefined();
 		expect(highlighted(c)).toEqual([0]);
 		expect(c.getSnapshot().isEndOfSong).toBe(false);
+	});
+});
+
+describe("TimelineController UI-facing diff", () => {
+	it("does not report a change when a line stops playing but stays highlighted with no visible change", () => {
+		const c = makeController([0, 1000], [3000, 4000]);
+		tick(c, 500);
+		expect(highlighted(c)).toEqual([0]);
+		expect(playing(c)).toEqual([0]);
+		const diff = tick(c, 1000);
+		expect(highlighted(c)).toEqual([0]);
+		expect(playing(c)).toEqual([]);
+		expect(diff.hasChanged).toBe(false);
+		expect(diff.isTimeJumped).toBe(false);
 	});
 });

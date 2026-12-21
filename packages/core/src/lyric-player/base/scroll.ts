@@ -1,5 +1,3 @@
-import { Duration } from "#utils/time.ts";
-
 export type ScrollInputType = "touch" | "wheel";
 
 export interface ScrollEngineHooks {
@@ -29,7 +27,7 @@ const AUTO_ALIGN_RESUME_DELAY_MS = 500;
 const WHEEL_IDLE_TIMEOUT_MS = 150;
 
 /** 惯性动画基准物理帧时间 */
-const BASE_FRAME_DURATION = Duration.fromMillis(1000 / 60);
+const BASE_FRAME_DURATION = 1000 / 60;
 
 /** 惯性单帧最大跨度阈值，超过 100ms 视为掉帧或切换页面丢弃当前步进 */
 const MAX_INERTIA_FRAME_DELTA_MS = 100;
@@ -65,6 +63,8 @@ export class ScrollInteractionEngine {
 	private inertiaRafId: number = 0;
 	private scrollEndTime: number | undefined;
 	private isInteracting: boolean = false;
+	/** 当前正在持续产生滚动输入的来源；手势结束或重置后为 null。 */
+	private activeInputType: ScrollInputType | null = null;
 	private wheelEndTimeoutId: number = 0;
 
 	private abortController = new AbortController();
@@ -97,25 +97,30 @@ export class ScrollInteractionEngine {
 		});
 	}
 
-	//#region 生命周期控制
 	private startInteraction(type: ScrollInputType): void {
 		this.scrollEndTime = undefined;
-		if (!this.isInteracting) {
-			this.isInteracting = true;
-			this.hooks.onInteractionStart(type);
-		}
+		if (this.isInteracting && this.activeInputType === type) return;
+		// 触摸打断尚未结束的滚轮交互时，来源必须从 wheel 切换为 touch，
+		// 让上层的“触摸位置跨 seek 保留”策略与当前手势一致。
+		this.isInteracting = true;
+		this.activeInputType = type;
+		this.hooks.onInteractionStart(type);
 	}
 
 	private endInteraction(): void {
 		this.isInteracting = false;
+		this.activeInputType = null;
 
 		this.clearTimers();
 
 		this.scrollEndTime = performance.now();
 	}
-	//#endregion
 
-	//#region 原生事件绑定
+	/** 当前是否处于由触摸发起的拖拽或惯性滚动中。 */
+	public get isTouchInteractionActive(): boolean {
+		return this.isInteracting && this.activeInputType === "touch";
+	}
+
 	private onTouchStart = (evt: TouchEvent) => {
 		// 如果已经有手指在屏幕上，仅将基准点重锚定到最新的第一根手指，不重置交互状态
 		if (evt.touches.length > 1) {
@@ -175,8 +180,8 @@ export class ScrollInteractionEngine {
 		);
 
 		const now = performance.now();
-		const dt = Duration.fromMillis(now - state.lastTimestamp);
-		const dtMs = Duration.asMillis(dt);
+		const dt = now - state.lastTimestamp;
+		const dtMs = dt;
 		if (dtMs > 0) {
 			state.speed = (currentY - state.lastY) / dtMs;
 		}
@@ -252,9 +257,9 @@ export class ScrollInteractionEngine {
 			let lastFrameTime = performance.now();
 
 			const onScrollFrame = (time: number) => {
-				const dt = Duration.fromMillis(time - lastFrameTime);
+				const dt = time - lastFrameTime;
 				lastFrameTime = time;
-				const dtMs = Duration.asMillis(dt);
+				const dtMs = dt;
 
 				if (dtMs <= 0 || dtMs > MAX_INERTIA_FRAME_DELTA_MS) {
 					this.inertiaRafId = requestAnimationFrame(onScrollFrame);
@@ -265,7 +270,7 @@ export class ScrollInteractionEngine {
 					this.offset -= state.speed * dtMs;
 					this.offset = this.clampOffset(this.offset);
 
-					const steps = Duration.divDuration(dt, BASE_FRAME_DURATION);
+					const steps = dt / BASE_FRAME_DURATION;
 					state.speed *= 0.95 ** steps;
 
 					this.hooks.onScrollUpdate(true);
@@ -304,9 +309,7 @@ export class ScrollInteractionEngine {
 			this.endInteraction();
 		}, WHEEL_IDLE_TIMEOUT_MS);
 	};
-	//#endregion
 
-	//#region 工具
 	/**
 	 * 将给定的偏移量限制在当前的 [minOffset, maxOffset] 边界内
 	 */
@@ -315,9 +318,7 @@ export class ScrollInteractionEngine {
 		const max = Math.max(this.minOffset, this.maxOffset);
 		return Math.min(Math.max(val, min), max);
 	}
-	//#endregion
 
-	//#region 外部干预逻辑
 	/**
 	 * 滚动结束是否已超过 {@link AUTO_ALIGN_RESUME_DELAY_MS}
 	 */
@@ -355,6 +356,7 @@ export class ScrollInteractionEngine {
 		this.scrollEndTime = undefined;
 
 		this.isInteracting = false;
+		this.activeInputType = null;
 		this.touchState.isIntentConfirmed = false;
 		this.touchState.speed = 0;
 		this.touchState.startY = 0;
@@ -363,9 +365,7 @@ export class ScrollInteractionEngine {
 
 		this.offset = this.clampOffset(targetOffset);
 	}
-	//#endregion
 
-	//#region 清理
 	private clearTimers(): void {
 		if (this.inertiaRafId) {
 			cancelAnimationFrame(this.inertiaRafId);
@@ -382,5 +382,4 @@ export class ScrollInteractionEngine {
 		this.clearTimers();
 		this.scrollEndTime = undefined;
 	}
-	//#endregion
 }

@@ -1,6 +1,5 @@
 import type { Disposable } from "#interfaces";
 import { Spring } from "#utils/spring.ts";
-import { Duration, MediaTime } from "#utils/time.ts";
 import { LyricLineRenderMode } from "./consts.ts";
 import type { LyricLineBase } from "./line.ts";
 
@@ -9,6 +8,8 @@ export interface LyricPlayerFlags {
 	getEnableScale(): boolean;
 	getIsPlaying(): boolean;
 	getAlwaysPostpositionBackground(): boolean;
+	/** 歌词组按测量尺寸与呈现状态重新推导出布局高度后上报。 */
+	onGroupLayoutHeightChanged(group: LyricLineGroupBase, height: number): void;
 }
 
 export abstract class LyricLineGroupBase<
@@ -20,13 +21,15 @@ export abstract class LyricLineGroupBase<
 	public posY: Spring = new Spring(0);
 	public bgSlideY: Spring = new Spring(-80);
 	public top = 0;
-	public delay: Duration = Duration.ZERO;
+	public delay: number = 0;
 
 	public isActive = false;
 	public opacity = 1;
 	public blur = 0;
 
 	public isBgFirst = false;
+	/** 当前逻辑组在播放器组序列中的顺序，用于 O(1) 查询高度和挂载后继。 */
+	public orderIndex = 0;
 
 	/**
 	 * 指示当前歌词组是否处于亮度层活跃窗口内
@@ -42,29 +45,25 @@ export abstract class LyricLineGroupBase<
 		public bgLine?: T | undefined,
 	) {}
 
-	get startTime(): MediaTime {
+	get startTime(): number {
 		// 优化歌词时 `syncMainAndBackgroundLines` 已经把时间同步好了，直接读取主歌词的即可
 		// 要是用户关掉了这个优化，我们认为在这种情况下主歌词和背景人声显示不同步是符合用户预期的
-		return MediaTime.fromMillis(this.mainLine.getLine().startTime);
+		return this.mainLine.getLine().startTime;
 	}
 
-	get endTime(): MediaTime {
-		return MediaTime.fromMillis(this.mainLine.getLine().endTime);
+	get endTime(): number {
+		return this.mainLine.getLine().endTime;
 	}
 
-	onLineSizeChange(size: [number, number]): void {
-		this.mainLine.onLineSizeChange(size);
-		this.bgLine?.onLineSizeChange(size);
-	}
-
-	onBgSizeChange?(size: [number, number]): void;
-
-	abstract getElement(): Element;
+	/** 主歌词叶子测得其自身真实边框盒尺寸后同步到逻辑组。 */
+	abstract onMainSizeChange(size: [number, number]): void;
+	/** 背景人声叶子测得其自身真实边框盒尺寸后同步到逻辑组。 */
+	abstract onBgSizeChange(size: [number, number]): void;
 
 	setTransform(
 		top: number,
 		immediate: boolean,
-		delay: Duration,
+		delay: number,
 		isActive: boolean,
 		opacity: number,
 		blur: number,
@@ -99,7 +98,7 @@ export abstract class LyricLineGroupBase<
 		this.isUiDirty = true;
 	}
 
-	private setLineTransformations(delay: Duration) {
+	private setLineTransformations(delay: number) {
 		const enableScale = this.lyricPlayer.getEnableScale();
 		const isPlaying = this.lyricPlayer.getIsPlaying();
 
@@ -146,7 +145,7 @@ export abstract class LyricLineGroupBase<
 	 */
 	abstract isInRenderRange(includeOverscan?: boolean): boolean;
 
-	update(delta: Duration = Duration.ZERO): void {
+	update(delta: number = 0): void {
 		if (this.lyricPlayer.getEnableSpring()) {
 			const posMoving = !this.posY.arrived();
 			const bgMoving = !this.bgSlideY.arrived();
@@ -162,8 +161,8 @@ export abstract class LyricLineGroupBase<
 		this.bgLine?.update(delta);
 	}
 
+	/** 刷新本组视觉样式与子行状态；是否在渲染范围内由 DOM 呈现层决定。 */
 	commitChanges(): void {
-		if (!this.isInRenderRange()) return;
 		if (this.isUiDirty) {
 			this.renderStyles();
 			this.isUiDirty = false;

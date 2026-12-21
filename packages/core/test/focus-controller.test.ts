@@ -4,24 +4,22 @@ import type {
 	PlayerInterlude,
 	TimelineSnapshot,
 } from "#lyric/base/timeline.ts";
-import { MediaTime } from "#utils/time.ts";
 
 function makeSnapshot(over: Partial<TimelineSnapshot> = {}): TimelineSnapshot {
 	return {
-		currentTime: MediaTime.ZERO,
+		currentTime: 0,
 		playingGroups: new Set(),
 		highlightedGroups: new Set(),
 		scrollToIndex: 0,
 		isEndOfSong: false,
-		isFocusOnInterlude: false,
 		...over,
 	};
 }
 
 function makeInterlude(anchorLineIndex: number): PlayerInterlude {
 	return {
-		startTime: MediaTime.ZERO,
-		endTime: MediaTime.ZERO,
+		startTime: 0,
+		endTime: 0,
 		anchorLineIndex,
 	};
 }
@@ -90,26 +88,11 @@ describe("FocusController", () => {
 			const snapshot = makeSnapshot({
 				scrollToIndex: 5,
 				activeInterlude: makeInterlude(4),
-				isFocusOnInterlude: true,
 			});
 
 			expect(focus.resolve(snapshot, 10, FOLLOWING)).toEqual({
 				type: "interlude",
 				anchorIndex: 4,
-			});
-		});
-
-		it("aligns to line when hitting interlude but focus is not on interlude", () => {
-			const focus = new FocusController();
-			const snapshot = makeSnapshot({
-				scrollToIndex: 5,
-				activeInterlude: makeInterlude(4),
-				isFocusOnInterlude: false,
-			});
-
-			expect(focus.resolve(snapshot, 10, FOLLOWING)).toEqual({
-				type: "line",
-				index: 5,
 			});
 		});
 
@@ -188,17 +171,12 @@ describe("FocusController", () => {
 			const focus = new FocusController();
 			const activeInterlude = makeInterlude(4);
 
-			focus.resolve(
-				makeSnapshot({ activeInterlude, isFocusOnInterlude: true }),
-				10,
-				FOLLOWING,
-			);
+			focus.resolve(makeSnapshot({ activeInterlude }), 10, FOLLOWING);
 
 			const frozen = focus.resolve(
 				makeSnapshot({
 					scrollToIndex: 5,
 					activeInterlude,
-					isFocusOnInterlude: true,
 				}),
 				10,
 				SUSPENDED,
@@ -212,7 +190,6 @@ describe("FocusController", () => {
 			focus.resolve(
 				makeSnapshot({
 					activeInterlude: makeInterlude(4),
-					isFocusOnInterlude: true,
 				}),
 				10,
 				FOLLOWING,
@@ -239,7 +216,6 @@ describe("FocusController", () => {
 			focus.resolve(
 				makeSnapshot({
 					activeInterlude: makeInterlude(8),
-					isFocusOnInterlude: true,
 				}),
 				10,
 				FOLLOWING,
@@ -274,15 +250,14 @@ describe("FocusController", () => {
 		it("advances focal target to the next lyric line when interlude cannot be displayed (Case 3)", () => {
 			const controller = new FocusController();
 			const snapshot = {
-				currentTime: MediaTime.ZERO,
+				currentTime: 0,
 				playingGroups: new Set<number>(),
 				highlightedGroups: new Set<number>(),
 				scrollToIndex: 2,
 				isEndOfSong: false,
-				isFocusOnInterlude: true,
 				activeInterlude: {
-					startTime: MediaTime.fromMillis(5000),
-					endTime: MediaTime.fromMillis(8000),
+					startTime: 5000,
+					endTime: 8000,
 					anchorLineIndex: 2,
 				},
 			};
@@ -305,15 +280,14 @@ describe("FocusController", () => {
 		it("transitions suspended interlude focus to next line if interlude becomes unplayable during scroll suspend", () => {
 			const controller = new FocusController();
 			const snapshot = {
-				currentTime: MediaTime.ZERO,
+				currentTime: 0,
 				playingGroups: new Set<number>(),
 				highlightedGroups: new Set<number>(),
 				scrollToIndex: 1,
 				isEndOfSong: false,
-				isFocusOnInterlude: true,
 				activeInterlude: {
-					startTime: MediaTime.fromMillis(3000),
-					endTime: MediaTime.fromMillis(6000),
+					startTime: 3000,
+					endTime: 6000,
 					anchorLineIndex: 1,
 				},
 			};

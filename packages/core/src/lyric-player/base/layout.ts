@@ -1,6 +1,5 @@
 import { LayoutAlignAnchor } from "./consts.ts";
 
-//#region 类型定义
 /**
  * 布局对齐的静态配置项
  *
@@ -148,10 +147,8 @@ export type LayoutFrameSession = ResolvedLayoutMetrics & {
 	overscanPx: number;
 	bottomLineHeight: number;
 };
-//#endregion
 
 export class LayoutCalculator {
-	//#region 内部状态
 	/**
 	 * 前缀和缓存
 	 *
@@ -203,9 +200,7 @@ export class LayoutCalculator {
 	 * 缓存的所有歌词总高度
 	 */
 	private totalLyricHeight: number = 0;
-	//#endregion
 
-	//#region 公共 API
 	/**
 	 * 初始化排版空间结构与高度缓存
 	 *
@@ -421,9 +416,7 @@ export class LayoutCalculator {
 
 		return this.layoutResult;
 	}
-	//#endregion
 
-	//#region 工具方法
 	/**
 	 * 解析当前排版帧所对应的间奏点挂载锚点行索引
 	 *
@@ -583,5 +576,4 @@ export class LayoutCalculator {
 
 		return this.layoutResult;
 	}
-	//#endregion
 }

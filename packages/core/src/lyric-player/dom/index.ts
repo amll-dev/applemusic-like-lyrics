@@ -10,7 +10,6 @@ import { MAX_FRAME_DELTA } from "#lyric/base/consts.ts";
 import { LyricPlayerBase } from "#lyric/base/index.ts";
 import type { LyricLineBase } from "#lyric/base/line.ts";
 import styles from "#styles/lyric-player.module.css";
-import { Duration } from "#utils/time.ts";
 import { BottomLineEl } from "./bottom-line.ts";
 import { InterludeDotsEl } from "./interlude-dots.ts";
 import { LyricLineGroup } from "./lyric-group.ts";
@@ -68,6 +67,20 @@ export class DomLyricPlayer extends LyricPlayerBase {
 	override onResize(): void {
 		const computedStyles = getComputedStyle(this.element);
 		this._baseFontSize = Number.parseFloat(computedStyles.fontSize);
+		// `em` 在扁平叶子上按自身字号解析，背景人声的小字号会把根容器的横向内缩一起缩小。
+		// 从根字号的底栏 wrapper 读取已解析的 px 值，作为所有歌词叶子共享的横向基准。
+		const rootInset = getComputedStyle(
+			this.bottomLine.getElement(),
+		).paddingLeft;
+		if (Number.parseFloat(rootInset) > 0) {
+			this.element.style.setProperty("--amll-lyric-line-inset-x", rootInset);
+		}
+		if (Number.isFinite(this._baseFontSize) && this._baseFontSize > 0) {
+			this.element.style.setProperty(
+				"--amll-lyric-line-root-font-size",
+				`${this._baseFontSize}px`,
+			);
+		}
 		this.rebuildStyle();
 	}
 
@@ -82,10 +95,11 @@ export class DomLyricPlayer extends LyricPlayerBase {
 		const target = e.target;
 		if (!(target instanceof Element)) return;
 
-		const groupEl = target.closest(`.${styles.lyricLineWrapper}`);
-		if (!groupEl) return;
+		// 分组只存在于 JS 模型中；事件从扁平的行叶子出发，再映射回逻辑组。
+		const leafEl = target.closest(`.${styles.lyricLineLeaf}`);
+		if (!leafEl) return;
 
-		const group = this.lyricGroupElementMap.get(groupEl);
+		const group = this.lyricGroupElementMap.get(leafEl);
 		if (!group) return;
 
 		const mainLine = group.mainLine;
@@ -121,6 +135,10 @@ export class DomLyricPlayer extends LyricPlayerBase {
 	constructor() {
 		super();
 		this.onResize();
+		// 跨过响应式断点时根内缩可能改变而播放器尺寸不变，需主动刷新已解析的 px 基准。
+		window.addEventListener("resize", () => this.onResize(), {
+			signal: this.abortController.signal,
+		});
 		this.element.classList.add("amll-lyric-player", "dom");
 		if (this.disableSpring) {
 			this.element.classList.add(styles.disableSpring);
@@ -186,7 +204,7 @@ export class DomLyricPlayer extends LyricPlayerBase {
 			if (!line.isBG || !currentGroup) {
 				currentGroup = new LyricLineGroup(this, lineEl);
 				this.currentLyricGroups.push(currentGroup);
-				this.lyricGroupElementMap.set(currentGroup.element, currentGroup);
+				this.lyricGroupElementMap.set(lineEl.getElement(), currentGroup);
 			} else {
 				currentGroup.addBgLine(lineEl);
 			}
@@ -222,8 +240,8 @@ export class DomLyricPlayer extends LyricPlayerBase {
 	}
 
 	override update(delta = 0): void {
-		const d = Duration.min(Duration.fromMillis(delta), MAX_FRAME_DELTA);
-		super.update(Duration.asMillis(d));
+		const d = Math.min(delta, MAX_FRAME_DELTA);
+		super.update(d);
 		if (!this.supportMaskImage) {
 			this.element.style.setProperty(
 				"--amll-player-time",
