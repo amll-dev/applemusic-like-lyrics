@@ -48,7 +48,6 @@ export interface MusicQualityState {
 	sampleFormat: string;
 }
 
-//#region 当前音乐状态
 /**
  * 当前播放歌曲的 ID
  */
@@ -149,9 +148,7 @@ export const musicQualityTagAtom: PrimitiveAtom<{
 	tagText: string;
 	isDolbyAtmos: boolean;
 } | null>(null);
-//#endregion
 
-//#region 音频可视化相关
 /**
  * 用于音频可视化频谱图的实时频域数据
  */
@@ -163,9 +160,7 @@ export const fftDataAtom: PrimitiveAtom<number[]> = atom<number[]>([]);
  * 部分渲染器会根据音量大小调整背景效果（例如根据鼓点跳动）。如果无法获取到类似的数据，请传入 1.0 作为默认值，或不做任何处理。
  */
 export const lowFreqVolumeAtom: PrimitiveAtom<number> = atom<number>(1);
-//#endregion
 
-//#region 可见性过滤
 /**
  * 只在歌词页打开时跟随播放进度，关闭时固定为 0。
  *
@@ -181,4 +176,3 @@ export const visibleMusicPlayingPositionAtom: Atom<number> = atom((get) =>
 export const visibleLowFreqVolumeAtom: Atom<number> = atom((get) =>
 	get(isLyricPageOpenedAtom) ? get(lowFreqVolumeAtom) : 0,
 );
-//#endregion

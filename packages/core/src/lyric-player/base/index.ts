@@ -8,7 +8,6 @@ import styles from "#styles/lyric-player.module.css";
 import { clampPositive } from "#utils/clamp.ts";
 import { areOptimizeOptionsEqual } from "#utils/optimize-lyric.ts";
 import type { SpringParams } from "#utils/spring.ts";
-import { Duration, MediaTime } from "#utils/time.ts";
 import type { BottomLine } from "./bottom-line.ts";
 import {
 	LayoutAlignAnchor,
@@ -31,7 +30,6 @@ import {
 	LyricDataManager,
 } from "./lyric-data-manager.ts";
 import { type ScrollInputType, ScrollInteractionEngine } from "./scroll.ts";
-import { SeekDetector } from "./seek-detector.ts";
 import { getPosYSpringPolicy } from "./spring";
 import { TimelineController, type TimelineSnapshot } from "./timeline.ts";
 
@@ -75,8 +73,10 @@ interface PlayerLayoutState {
  */
 interface PlayerScrollState {
 	/** 是否处于用户滚动过，尚未回归自动对齐的状态 */
+	/** 是否因用户滚动而暂停自动跟随。 */
 	isAutoAlignSuspended: boolean;
-	isTouchScrolled: boolean;
+	/** 挂起的输入来源；决定一次 seek 是否保留用户滚动位置。 */
+	suspendedBy: ScrollInputType | null;
 }
 
 /**
@@ -92,8 +92,6 @@ export abstract class LyricPlayerBase
 
 	protected isPlaying = false;
 	protected timelineController: TimelineController = new TimelineController();
-	protected seekDetector: SeekDetector = new SeekDetector();
-	protected enableAutoSeekDetection = true;
 
 	private hasBottomContent = false;
 	private bottomLineObserver: MutationObserver;
@@ -152,14 +150,16 @@ export abstract class LyricPlayerBase
 	protected scrollEngine: ScrollInteractionEngine;
 	protected scrollState: PlayerScrollState = {
 		isAutoAlignSuspended: false,
-		isTouchScrolled: false,
+		suspendedBy: null,
 	};
 
 	protected layoutCalculator: LayoutCalculator = new LayoutCalculator();
 	private focusController: FocusController = new FocusController();
+	/** 某个组的激活/暂停状态改变了背景人声是否占流，需要按新高度再算一帧。 */
+	private groupHeightRelayoutPending = false;
+	private isRelayingOutGroups = false;
 
 	public currentLyricGroups: LyricLineGroupBase[] = [];
-	lyricGroupSize: WeakMap<LyricLineGroupBase, [number, number]> = new WeakMap();
 	readonly size: [number, number] = [0, 0];
 	protected isPageVisible = true;
 
@@ -174,6 +174,23 @@ export abstract class LyricPlayerBase
 	 */
 	public getLineHeight(index: number): number {
 		return this.layoutCalculator.getLineHeight(index);
+	}
+
+	/**
+	 * DOM 呈现层将组内排版结果上报给布局计算器的唯一入口。
+	 *
+	 * 它只写数值，不读取 DOM；若高度变化，会在当前布局写入完成后重跑一次。
+	 * @internal
+	 */
+	public onGroupLayoutHeightChanged(
+		group: LyricLineGroupBase,
+		height: number,
+	): void {
+		const index = this.lyricGroupIndexMap.get(group);
+		if (index === undefined) return;
+		if (this.layoutCalculator.getLineHeight(index) === height) return;
+		this.layoutCalculator.setLineHeight(index, height);
+		this.groupHeightRelayoutPending = true;
 	}
 
 	/** 是否强制让背景人声行始终后置（即始终在主歌词下方显示，不前置背景人声） */
@@ -207,13 +224,6 @@ export abstract class LyricPlayerBase
 	private onPageHide = () => {
 		this.isPageVisible = false;
 	};
-	private onVisibilityChange = () => {
-		if (document.visibilityState !== "visible") return;
-		// 标签页挂起期间音频可能仍在持续播放，恢复首帧的推送间隔会远超
-		// SeekDetector 信任的物理时钟跨度（MAX_TRUSTED_GAP），被误判为跳转
-		// 所以丢弃基线让恢复后的首次推送重新建立基线，按连续播放推导
-		this.seekDetector.reset();
-	};
 	/** @internal */
 	resizeObserver: ResizeObserver = new ResizeObserver(((entries) => {
 		let shouldRelayout = false;
@@ -244,27 +254,12 @@ export abstract class LyricPlayerBase
 				const groupObj = this.lyricGroupElementMap.get(entry.target);
 				if (groupObj) {
 					const newSize = getEntrySize(entry);
-
-					const isGroupElement = entry.target === groupObj.getElement();
-
-					if (isGroupElement) {
-						const oldSize: [number, number] = this.lyricGroupSize.get(
-							groupObj,
-						) ?? [0, 0];
-
-						if (newSize[0] !== oldSize[0] || newSize[1] !== oldSize[1]) {
-							this.lyricGroupSize.set(groupObj, newSize);
-							groupObj.onLineSizeChange(newSize);
-
-							const index = this.lyricGroupIndexMap.get(groupObj) ?? -1;
-							if (index !== -1) {
-								this.layoutCalculator.setLineHeight(index, newSize[1]);
-							}
-							shouldRelayout = true;
-						}
+					if (entry.target === groupObj.mainLine.getElement()) {
+						groupObj.onMainSizeChange(newSize);
 					} else {
-						groupObj.onBgSizeChange?.(newSize);
+						groupObj.onBgSizeChange(newSize);
 					}
+					shouldRelayout = true;
 				}
 			}
 		}
@@ -319,7 +314,6 @@ export abstract class LyricPlayerBase
 
 		window.addEventListener("pageshow", this.onPageShow);
 		window.addEventListener("pagehide", this.onPageHide);
-		document.addEventListener("visibilitychange", this.onVisibilityChange);
 
 		this.scrollEngine = new ScrollInteractionEngine(this.element, {
 			onScrollUpdate: (isContinuous: boolean) => {
@@ -331,10 +325,13 @@ export abstract class LyricPlayerBase
 			},
 			onInteractionStart: (type: ScrollInputType) => {
 				this.scrollState.isAutoAlignSuspended = true;
-				this.scrollState.isTouchScrolled = type === "touch";
+				this.scrollState.suspendedBy = type;
 				this.calcLayout(LayoutReason.InteractionStart);
 			},
 		});
+		if (import.meta.env.DEV) {
+			(window as unknown as Record<string, unknown>).__AMLL_DEBUG_PLAYER = this;
+		}
 	}
 
 	/**
@@ -378,61 +375,6 @@ export abstract class LyricPlayerBase
 	 */
 	getWordFadeWidth(): number {
 		return this.wordFadeWidth;
-	}
-
-	/**
-	 * 设置持续性的跳转状态
-	 *
-	 * @deprecated 此方法已无实际作用，调用它不会产生任何效果，仅为兼容保留，将在未来移除
-	 *
-	 * 跳转状态现在由每次进度推送逐帧推导，不再存在需要外部显式解除的持续状态
-	 *
-	 * 跳转会通过以下三条途径被识别，三者同时生效：
-	 *
-	 * - {@link setCurrentTime} 的 `isSeek` 参数，由调用方明确告知某次进度变化是跳转
-	 * - 进度倒退，由内部无条件识别，不受任何开关控制
-	 * - 自动推导，由内部比对进度的实际推进量与它应有的推进量识别超量前进，默认启用，
-	 *   可通过 {@link setEnableAutoSeekDetection} 关闭
-	 */
-	setIsSeeking(_isSeeking: boolean): void {}
-
-	/**
-	 * 设置是否自动推导跳转状态，默认启用
-	 *
-	 * 启用后，即使调用 {@link setCurrentTime} 时没有传入 `isSeek`，
-	 * 内部也会在进度前进时比较它的实际推进量与应有的推进量，超量前进即视为跳转
-	 *
-	 * 应有的推进量取决于当前的播放状态，因此请按 {@link pause} 与 {@link resume}
-	 * 的文档正确同步播放状态：
-	 * - 播放时以物理时钟的推进量为准，容差随之按比例放宽，以容纳倍速播放与不均匀的推送节奏
-	 * - 暂停时进度本不该前进，应有的推进量是零，因此任何超出抖动幅度的前进都会被视为跳转
-	 *
-	 * 这意味着进度信息的粒度粗于推送间隔时，粒度跳变的那一帧会因超量前进被视为跳转，
-	 * 此时应当改善进度来源的精度，或关闭此开关
-	 *
-	 * 较小的向前跳转可能无法被识别，但一般影响不大
-	 *
-	 * 此开关只控制上述超量前进的判定。进度倒退不受它控制，无论是否启用推导都会被视为跳转；
-	 * 进度保持不变则既不前进也不后退，不会被推导视为跳转
-	 *
-	 * 推导只会额外识别出跳转，不会否决已显式传入的跳转标志，因此如果你已经在正确传入
-	 * 跳转标志了，则一般无需关心此开关。若你的进度来源精度很差而导致超量前进被频繁误判，
-	 * 可以选择关闭
-	 *
-	 * @param enable 是否启用自动推导
-	 */
-	setEnableAutoSeekDetection(enable = true): void {
-		if (this.enableAutoSeekDetection === enable) return;
-		this.enableAutoSeekDetection = enable;
-		this.seekDetector.reset();
-	}
-
-	/**
-	 * 获取当前是否启用了跳转状态的自动推导
-	 * @returns 是否启用自动推导
-	 */
-	getEnableAutoSeekDetection(): boolean {
-		return this.enableAutoSeekDetection;
 	}
 
 	/**
@@ -628,29 +570,18 @@ export abstract class LyricPlayerBase
 	/**
 	 * 设置当前播放进度，此时将会更新内部的歌词进度信息。
 	 *
-	 * 内部会根据调用间隔和播放进度自动决定应如何滚动和显示歌词，所以此方法的调用频率越快越准确越好。
-	 * 调用频率较低或进度细度过粗可能会导致歌词显示延迟或导致自动跳转推导错误。
+	 * 逐帧连续推送进度时保持 `isSeek` 为 `false` 即可；发生任何不连续的时间变化（拖动进度条、
+	 * 切歌、点击歌词、恢复暂停后时钟追赶等），调用方必须在发生跳变的那次推送显式传入 `isSeek: true`。
+	 * 组件不根据时间方向、推送间隔或物理时钟推断跳转。
 	 * 调用完成后，应每帧调用 {@link update} 方法来执行歌词动画效果。此函数本身不会触发动画效果。
 	 *
-	 * 当 `isSeek` 为 `true` 时，将强制按跳转处理，并在下次调用 {@link update} 时触发一系列的行为变更，
-	 * 具体请参考 <https://amll.dev/guides/component/seeking>，因此请只在真正跳转时设为 `true`
-	 *
 	 * @param time 当前播放进度，单位为毫秒，非有限值会被静默忽略
-	 * @param isSeek 是否强制按跳转处理，默认交由内部推导
-	 * @see {@link setEnableAutoSeekDetection} 自动推导跳转状态的文档
+	 * @param isSeek 本次推送是否为跳转，默认 `false`
 	 * @see https://amll.dev/guides/component/sequence#播放进度
 	 */
 	setCurrentTime(time: number, isSeek = false): void {
 		if (!Number.isFinite(time)) return;
-
-		const mediaTime = MediaTime.round(MediaTime.fromMillis(time));
-
-		// 探测器必须消费每一次进度推送才能维持内部状态正确，即使本次已经被调用方标记为跳转
-		const isDetectedSeek = this.enableAutoSeekDetection
-			? this.seekDetector.detect(mediaTime, this.isPlaying)
-			: false;
-
-		this.syncTime(mediaTime, isSeek || isDetectedSeek);
+		this.syncTime(Math.round(time), isSeek);
 	}
 
 	/**
@@ -658,9 +589,9 @@ export abstract class LyricPlayerBase
 	 * @param mediaTime 当前播放进度
 	 * @param isSeek 这次进度变化是否为跳转
 	 */
-	private syncTime(mediaTime: MediaTime, isSeek: boolean): void {
-		const wasFocusOnInterlude =
-			this.timelineController.getSnapshot().isFocusOnInterlude;
+	private syncTime(mediaTime: number, isSeek: boolean): void {
+		const wasInInterlude =
+			this.timelineController.getSnapshot().activeInterlude !== undefined;
 		const diff = this.timelineController.sync(mediaTime, isSeek);
 
 		// 间奏播放时，时间线没有任何差异，calcLayout 与 setInterlude 不会执行，
@@ -672,7 +603,7 @@ export abstract class LyricPlayerBase
 			return;
 		}
 
-		// 时间轴是否跳跃由时间线统一推导，除了传入的 isSeek 外还包含进度倒退的情况
+		// 时间轴是否跳跃只由本次推送显式传入的 isSeek 决定
 		const isTimeJumped = diff.isTimeJumped;
 		const snapshot = this.timelineController.getSnapshot();
 
@@ -691,13 +622,12 @@ export abstract class LyricPlayerBase
 		}
 
 		if (isTimeJumped) {
-			if (!this.scrollState.isTouchScrolled) {
+			if (this.scrollState.suspendedBy !== "touch") {
 				this.resetScroll();
 			}
 		} else if (
-			(diff.isScrollToChanged || wasFocusOnInterlude) &&
-			!snapshot.isFocusOnInterlude &&
-			snapshot.playingGroups.has(snapshot.scrollToIndex) &&
+			(diff.isScrollToChanged || wasInInterlude) &&
+			!snapshot.activeInterlude &&
 			this.scrollState.isAutoAlignSuspended &&
 			this.scrollEngine.canResumeAutoAlign &&
 			this.currentLyricGroups[snapshot.scrollToIndex]?.isInRenderRange(false)
@@ -775,10 +705,9 @@ export abstract class LyricPlayerBase
 		this.buildLyricGroups();
 
 		// 对歌词组进行排序，确保滑动窗口与二分查找算法面对的时间线是严格升序的
-		this.currentLyricGroups.sort((a, b) =>
-			MediaTime.cmp(a.startTime, b.startTime),
-		);
+		this.currentLyricGroups.sort((a, b) => a.startTime - b.startTime);
 		for (let i = 0; i < this.currentLyricGroups.length; i++) {
+			this.currentLyricGroups[i].orderIndex = i;
 			this.lyricGroupIndexMap.set(this.currentLyricGroups[i], i);
 		}
 
@@ -793,7 +722,6 @@ export abstract class LyricPlayerBase
 			this.defaultLineHeight,
 		);
 
-		this.seekDetector.reset();
 		this.setCurrentTime(initialTime, true);
 		this.calcLayout(LayoutReason.RebuildView);
 
@@ -829,9 +757,7 @@ export abstract class LyricPlayerBase
 
 		let interval: number | undefined;
 		if (currentGroup && prevGroup) {
-			interval = Duration.asMillis(
-				MediaTime.since(currentGroup.startTime, prevGroup.startTime),
-			);
+			interval = currentGroup.startTime - prevGroup.startTime;
 		}
 
 		const policy = getPosYSpringPolicy(
@@ -964,10 +890,8 @@ export abstract class LyricPlayerBase
 		// 遍历 LayoutCalculator 算出的排版信息并应用视觉效果
 		const activeCount = result.lineCount;
 
-		let delay = Duration.ZERO;
-		let baseDelay = strategy.disableStagger
-			? Duration.ZERO
-			: Duration.fromSecs(0.05);
+		let delay = 0;
+		let baseDelay = strategy.disableStagger ? 0 : 0.05 * 1000;
 
 		for (let i = 0; i < activeCount; i++) {
 			const group = this.currentLyricGroups[i];
@@ -990,9 +914,9 @@ export abstract class LyricPlayerBase
 			// 应用阶梯式的动画延迟
 			const lineH = instruction.height;
 			if (curPos + lineH >= 0) {
-				delay = Duration.add(delay, baseDelay);
+				delay = delay + baseDelay;
 				if (i >= snapshot.scrollToIndex) {
-					baseDelay = Duration.mulF64(baseDelay, 1 / 1.05);
+					baseDelay = baseDelay / 1.05;
 				}
 			}
 		}
@@ -1013,6 +937,19 @@ export abstract class LyricPlayerBase
 			strategy.snapPosY,
 			delay,
 		);
+
+		// 背景人声是否占流可能在本帧改变；用新高度补算一次，避免递归震荡。
+		if (this.groupHeightRelayoutPending && !this.isRelayingOutGroups) {
+			this.groupHeightRelayoutPending = false;
+			this.isRelayingOutGroups = true;
+			try {
+				this.calcLayout(
+					strategy.resetInterlude ? LayoutReason.ConfigChange : reason,
+				);
+			} finally {
+				this.isRelayingOutGroups = false;
+			}
+		}
 	}
 
 	/**
@@ -1074,7 +1011,8 @@ export abstract class LyricPlayerBase
 		if (!isInViewport) return 0;
 
 		// 用户触摸滑动期间和对焦目标不施加模糊
-		if (this.scrollState.isTouchScrolled || isFocused) return 0;
+		// 仅真实触摸手势（含惯性）期间抑制模糊；滚轮、挂起等待或触摸结束后正常参与模糊。
+		if (this.scrollEngine.isTouchInteractionActive || isFocused) return 0;
 
 		const scrollToIndex = snapshot.scrollToIndex;
 		const distance =
@@ -1160,7 +1098,7 @@ export abstract class LyricPlayerBase
 	 */
 
 	update(delta = 0): void {
-		const d = Duration.min(Duration.fromMillis(delta), MAX_FRAME_DELTA);
+		const d = Math.min(delta, MAX_FRAME_DELTA);
 		this.bottomLine.update(d);
 		this.interludeDots.update(d);
 	}
@@ -1189,7 +1127,7 @@ export abstract class LyricPlayerBase
 	resetScroll(): void {
 		this.scrollEngine.resetScroll(0);
 		this.scrollState.isAutoAlignSuspended = false;
-		this.scrollState.isTouchScrolled = false;
+		this.scrollState.suspendedBy = null;
 	}
 	/**
 	 * 获取当前播放的、未经过优化和掩码处理的歌词数组
@@ -1207,9 +1145,7 @@ export abstract class LyricPlayerBase
 	 * @returns 当前播放位置
 	 */
 	getCurrentTime(): number {
-		return MediaTime.asMillis(
-			this.timelineController.getSnapshot().currentTime,
-		);
+		return this.timelineController.getSnapshot().currentTime;
 	}
 
 	/**
@@ -1246,6 +1182,5 @@ export abstract class LyricPlayerBase
 		this.bottomLine.dispose();
 		window.removeEventListener("pageshow", this.onPageShow);
 		window.removeEventListener("pagehide", this.onPageHide);
-		document.removeEventListener("visibilitychange", this.onVisibilityChange);
 	}
 }

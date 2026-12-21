@@ -13,7 +13,6 @@ import type { BackgroundRenderProps } from "@applemusic-like-lyrics/react";
 import { atom, type PrimitiveAtom, type WritableAtom } from "jotai";
 import { atomWithStorage, type RESET } from "jotai/utils";
 
-//#region 类型定义
 /**
  * 播放器底部控制区域的控制组件类型
  * - `Controls`: 播放控制按钮
@@ -57,9 +56,7 @@ export enum LyricSizePreset {
 	ExtraLarge = "extra-large",
 	Huge = "huge",
 }
-//#endregion
 
-//#region 歌词效果配置
 export type LyricPlayerImplementationObject = {
 	lyricPlayer?: {
 		new (
@@ -231,9 +228,7 @@ export const lyricSizePresetAtom: WritableAtom<
 	"amll-react-full.lyricSizePreset",
 	LyricSizePreset.Medium,
 );
-//#endregion
 
-//#region 歌曲信息展示配置
 /**
  * 播放控制组件的显示类型，即歌曲信息下方的组件
  */
@@ -320,9 +315,7 @@ export const showBottomControlAtom: WritableAtom<
 	[boolean | ((prev: boolean) => boolean) | typeof RESET],
 	void
 > = atomWithStorage("amll-react-full.showBottomControl", true);
-//#endregion
 
-//#region 歌词背景配置
 export type LyricBackgroundRenderer = {
 	renderer?: BackgroundRenderProps["renderer"] | string;
 };
@@ -505,9 +498,7 @@ export const lyricBackgroundStaticModeAtom: WritableAtom<
  */
 export const lyricBackgroundStaticModeOverrideAtom: PrimitiveAtom<boolean> =
 	atom(false);
-//#endregion
 
-//#region UI 交互状态
 /**
  * 控制歌词播放页面是否可见
  */
@@ -558,4 +549,3 @@ export const fftSymmetricAtom: WritableAtom<
 	[boolean | ((prev: boolean) => boolean) | typeof RESET],
 	void
 > = atomWithStorage("amll-react-full.fftSymmetric", false);
-//#endregion

@@ -1,5 +1,4 @@
 import { getVelocity } from "./derivative.ts";
-import { Duration } from "./time.ts";
 
 /** MIT License github.com/pushkine/ */
 export interface SpringParams {
@@ -66,8 +65,8 @@ export class Spring {
 		this.getV = () => 0;
 		this.getV2 = () => 0;
 	}
-	update(delta: Duration = Duration.ZERO): void {
-		const dt = Duration.asSecsF64(delta);
+	update(delta: number = 0): void {
+		const dt = delta / 1000;
 		this.currentTime += dt;
 		this.currentPosition = this.currentSolver(this.currentTime);
 		if (this.queueParams) {
@@ -88,11 +87,8 @@ export class Spring {
 			this.setPosition(this.targetPosition);
 		}
 	}
-	updateParams(
-		params: Partial<SpringParams>,
-		delay: Duration = Duration.ZERO,
-	): void {
-		const delaySecs = Duration.asSecsF64(delay);
+	updateParams(params: Partial<SpringParams>, delay: number = 0): void {
+		const delaySecs = delay / 1000;
 		if (delaySecs > 0) {
 			this.queueParams = {
 				...(this.queuePosition ?? {}),
@@ -108,11 +104,8 @@ export class Spring {
 			this.resetSolver();
 		}
 	}
-	setTargetPosition(
-		targetPosition: number,
-		delay: Duration = Duration.ZERO,
-	): void {
-		const delaySecs = Duration.asSecsF64(delay);
+	setTargetPosition(targetPosition: number, delay: number = 0): void {
+		const delaySecs = delay / 1000;
 		if (
 			delaySecs <= 0 &&
 			Math.abs(this.targetPosition - targetPosition) < 0.001

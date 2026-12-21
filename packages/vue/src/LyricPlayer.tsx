@@ -136,6 +136,14 @@ const lyricPlayerProps = {
 		default: 0,
 	},
 	/**
+	 * 本次 `currentTime` 变化是否为一次由宿主发起的跳转。应与新的进度在同一次响应式更新中传入；
+	 * 普通播放推进保持 `false`。组件不会自行根据时间差推断跳转。
+	 */
+	isSeeking: {
+		type: Boolean,
+		default: false,
+	},
+	/**
 	 * 设置文字动画的渐变宽度，单位以歌词行的主文字字体大小的倍数为单位，默认为 0.5，即一个全角字符的一半宽度
 	 *
 	 * 如果要模拟 Apple Music for Android 的效果，可以设置为 1
@@ -216,6 +224,44 @@ export interface LyricPlayerRef {
 	wrapperEl: Readonly<ShallowRef<HTMLDivElement | null>>;
 }
 
+interface LyricPlayerHotRegistry {
+	remounters: Set<(createPlayer: () => CoreLyricPlayer) => void>;
+	/** 每次重新求值绑定模块时刷新，旧实例通过它创建新模块中的核心类。 */
+	createPlayer: () => CoreLyricPlayer;
+}
+
+const hotRegistryKey = Symbol.for(
+	"@applemusic-like-lyrics/vue/lyric-player-hmr",
+);
+const globalScope = globalThis as unknown as Record<
+	symbol,
+	LyricPlayerHotRegistry | undefined
+>;
+let hotRegistry = globalScope[hotRegistryKey];
+if (!hotRegistry) {
+	hotRegistry = {
+		remounters: new Set(),
+		createPlayer: () => new CoreLyricPlayer(),
+	};
+	globalScope[hotRegistryKey] = hotRegistry;
+}
+hotRegistry.createPlayer = () => new CoreLyricPlayer();
+
+interface LyricPlayerHotContext {
+	accept(callback: () => void): void;
+}
+
+const hotContext = (import.meta as ImportMeta & { hot?: LyricPlayerHotContext })
+	.hot;
+if (hotContext) {
+	hotContext.accept(() => {
+		// 旧核心实例先 dispose；工厂来自刚求值的新模块，再挂载到原 wrapper。
+		for (const remount of [...hotRegistry.remounters]) {
+			remount(hotRegistry.createPlayer);
+		}
+	});
+}
+
 export const LyricPlayer = defineComponent({
 	name: "LyricPlayer",
 	props: lyricPlayerProps,
@@ -233,28 +279,41 @@ export const LyricPlayer = defineComponent({
 		const lineContextMenuHandler = (e: Event) =>
 			emit("lineContextmenu", e as LyricLineMouseEvent);
 
-		onMounted(() => {
+		const attachPlayer = (createPlayer: () => CoreLyricPlayer) => {
 			const wrapper = wrapperRef.value;
-			if (wrapper) {
-				playerRef.value = new CoreLyricPlayer();
-				wrapper.appendChild(playerRef.value.getElement());
-				playerRef.value.addEventListener("line-click", lineClickHandler);
-				playerRef.value.addEventListener(
-					"line-contextmenu",
-					lineContextMenuHandler,
-				);
-			}
+			if (!wrapper) return;
+			const player = createPlayer();
+			playerRef.value = player;
+			wrapper.appendChild(player.getElement());
+			player.addEventListener("line-click", lineClickHandler);
+			player.addEventListener("line-contextmenu", lineContextMenuHandler);
+		};
+
+		const detachPlayer = () => {
+			const player = playerRef.value;
+			if (!player) return;
+			playerRef.value = undefined;
+			player.removeEventListener("line-click", lineClickHandler);
+			player.removeEventListener("line-contextmenu", lineContextMenuHandler);
+			player.dispose();
+		};
+
+		let remountPlayer:
+			| ((createPlayer: () => CoreLyricPlayer) => void)
+			| undefined;
+		onMounted(() => {
+			if (!wrapperRef.value) return;
+			attachPlayer(() => new CoreLyricPlayer());
+			remountPlayer = (createPlayer) => {
+				detachPlayer();
+				attachPlayer(createPlayer);
+			};
+			hotRegistry.remounters.add(remountPlayer);
 		});
 
 		onUnmounted(() => {
-			if (playerRef.value) {
-				playerRef.value.removeEventListener("line-click", lineClickHandler);
-				playerRef.value.removeEventListener(
-					"line-contextmenu",
-					lineContextMenuHandler,
-				);
-				playerRef.value.dispose();
-			}
+			if (remountPlayer) hotRegistry.remounters.delete(remountPlayer);
+			detachPlayer();
 		});
 
 		watchEffect((onCleanup) => {
@@ -356,10 +415,14 @@ export const LyricPlayer = defineComponent({
 			else playerRef.value?.setEnableScale(true);
 		});
 
-		watchEffect(() => {
-			if (props.currentTime !== undefined)
-				playerRef.value?.setCurrentTime(props.currentTime);
-		});
+		// 只在进度值变化时推送；读取 isSeeking 但不让它单独触发推送，语义与 React 绑定一致。
+		watch(
+			() => props.currentTime,
+			(currentTime) => {
+				playerRef.value?.setCurrentTime(currentTime, props.isSeeking);
+			},
+			{ immediate: true },
+		);
 
 		watchEffect(() => {
 			if (props.wordFadeWidth !== undefined)

@@ -24,6 +24,12 @@ import {
 import { createPortal } from "react-dom";
 
 /**
+ * 每次模块热替换都会得到新的标记。React Fast Refresh 会保留组件 Hook 状态，
+ * 把标记放入挂载 Effect 的依赖后可以强制旧核心实例先 dispose，再用新模块代码重建。
+ */
+const HMR_MOUNT_TOKEN = {};
+
+/**
  * 歌词播放组件的属性
  */
 export interface LyricPlayerProps {
@@ -98,8 +104,10 @@ export interface LyricPlayerProps {
 	 */
 	currentTime?: number;
 	/**
-	 * 标识本次 {@link currentTime} 变化是否由跳转触发，将强制触发一次重新排版
+	 * 标识本次 {@link currentTime} 变化是否由宿主显式发起的跳转。
 	 *
+	 * 组件不推断跳转：拖动进度条、切歌、手动定位等不连续变化必须把新的 `currentTime`
+	 * 与此属性设为 `true` 一起传入；普通逐帧播放进度保持 `false`。
 	 * 此属性只标注 {@link currentTime} 的变化，本身不会触发推送，
 	 * 因此 {@link currentTime} 未变化时改动它不产生任何效果
 	 *
@@ -217,6 +225,7 @@ export const LyricPlayer: ForwardRefExoticComponent<
 		const currentTimeRef = useRef(currentTime);
 		const prevLyricLinesRef = useRef(lyricLines);
 
+		// biome-ignore lint/correctness/useExhaustiveDependencies: HMR_MOUNT_TOKEN 在每次模块热替换时都是新对象，专门用于强制重建核心实例
 		useLayoutEffect(() => {
 			const newPlayer = new (lyricPlayer ?? DefaultLyricPlayer)();
 			setCorePlayer(newPlayer);
@@ -225,7 +234,7 @@ export const LyricPlayer: ForwardRefExoticComponent<
 				newPlayer?.dispose();
 				setCorePlayer(undefined);
 			};
-		}, [lyricPlayer]);
+		}, [lyricPlayer, HMR_MOUNT_TOKEN]);
 
 		useLayoutEffect(() => {
 			if (!corePlayer) return;

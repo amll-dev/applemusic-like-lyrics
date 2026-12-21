@@ -56,9 +56,54 @@
 	}
 }
 
+/*
+ * 歌词叶子直接挂在播放器下。位置由 JS 写入独立的 translate，缩放由 scale 写入，
+ * 这里只声明静态盒模型；没有任何逐组 wrapper 参与文档流或设置子项宽度。
+ */
+.lyricLine.lyricLineLeaf {
+	position: absolute;
+	top: 0;
+	/* 横向内缩与左右 padding 都以播放器根字号为基准，不能用叶子自身的 em：
+	 * 背景人声字号更小，否则会得到不同的 left、padding 和更宽的内容盒。 */
+	--amll-lyric-leaf-inline-padding: calc(
+		var(--amll-lyric-line-root-font-size, 1em) *
+		0.2
+	);
+	left: calc(
+		var(--amll-lyric-line-inset-x, var(--lyric-line-padding-x)) -
+		var(--amll-lyric-leaf-inline-padding)
+	);
+	width: calc(
+		100% -
+		var(--amll-lyric-line-inset-x, var(--lyric-line-padding-x)) *
+		2
+	);
+	padding-inline: var(--amll-lyric-leaf-inline-padding);
+	min-width: 0;
+	max-width: none;
+	margin: 0;
+	border-radius: 0.25em;
+	will-change: translate, scale, opacity, filter;
+	/* 逐帧弹簧动画直接写 scale，绝不能让 CSS transition 再次平滑它；
+	 * 只有关闭弹簧时才由下方 .disableSpring 规则启用 CSS 缩放过渡。 */
+	transition:
+		opacity 0.4s ease,
+		filter 0.4s ease,
+		background-color 0.25s ease;
+
+	&:hover {
+		background-color: var(--amll-lp-hover-bg-color, #fff1);
+	}
+
+	&:active {
+		background-color: var(--amll-lp-hover-bg-color, #ffffff05);
+	}
+}
+
 .lyricDuetLine {
 	text-align: right;
-	transform-origin: right;
+	/* 右对齐（对唱右侧）行以自身右边缘的中点为缩放原点，保持中心线不偏移。 */
+	transform-origin: right center;
 }
 
 .lyricMainLine {
@@ -139,15 +184,19 @@
 	font-size: max(calc(1em * var(--amll-lp-bg-line-scale, 0.7)), 10px);
 	transition:
 		background-color 0.25s,
-		box-shadow 0.25s;
+		box-shadow 0.25s,
+		opacity 0.3s ease,
+		filter 0.4s ease;
 
 	.lyricMainLine {
 		padding: 1.2em 1em;
 	}
+}
 
-	&.active {
-		opacity: 0.4;
-	}
+/* 背景人声滑出后的终态隐藏；淡出过程仍保持可见以完成透明度过渡。 */
+.bgLineHidden {
+	visibility: hidden;
+	pointer-events: none;
 }
 
 .lyricMainLineBright,
@@ -215,46 +264,6 @@
 	}
 }
 
-.bgWrapper {
-	position: absolute;
-	top: 100%;
-	left: var(--lyric-line-padding-x);
-	z-index: -1;
-	display: flex;
-	flex-direction: column;
-	align-items: inherit;
-	width: calc(100% - var(--lyric-line-padding-x) * 2);
-
-	visibility: visible;
-	pointer-events: auto;
-	opacity: 0;
-	transform-origin: left top;
-	transition: opacity 0.3s ease;
-}
-
-.bgWrapperTop {
-	position: relative;
-	left: 0;
-	width: 100%;
-	top: auto;
-	bottom: auto;
-	transform-origin: left bottom;
-}
-
-.bgWrapperActive {
-	position: relative;
-	left: 0;
-	width: 100%;
-	top: auto;
-	bottom: auto;
-	opacity: 1;
-}
-
-.bgWrapperHidden {
-	visibility: hidden;
-	pointer-events: none;
-}
-
 .interludeDots {
 	position: absolute;
 	left: 0;
@@ -281,8 +290,9 @@
 .disableSpring > *,
 .disableSpring .lyricLine {
 	transition:
+		opacity 0.4s ease,
 		filter 0.25s,
-		transform 0.5s,
+		scale 0.5s,
 		background-color 0.25s,
 		box-shadow 0.25s;
 }
@@ -301,15 +311,6 @@
 		--lyric-line-padding-x: 20px;
 	}
 
-	&:not(.playing) .bgWrapper {
-		position: relative;
-		top: auto;
-		bottom: auto;
-		opacity: 1;
-		left: 0;
-		width: 100%;
-	}
-
 	&.hasDuetLine {
 		.lyricLine:not(.lyricDuetLine) {
 			padding-right: 15%;
@@ -317,18 +318,6 @@
 
 		.lyricDuetLine {
 			padding-left: 15%;
-		}
-
-		.isDuetWrapper {
-			align-items: flex-end;
-
-			.bgWrapper {
-				transform-origin: right top;
-			}
-
-			.bgWrapperTop {
-				transform-origin: right bottom;
-			}
 		}
 	}
 }

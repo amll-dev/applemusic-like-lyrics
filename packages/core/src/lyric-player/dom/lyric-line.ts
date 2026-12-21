@@ -6,7 +6,6 @@ import { clampPositive } from "#utils/clamp.ts";
 import { isCJK } from "#utils/is-cjk.ts";
 import { LineBalancer } from "#utils/line-balancer.ts";
 import { chunkAndSplitLyricWords } from "#utils/lyric-split-words.ts";
-import { Duration } from "#utils/time.ts";
 import type { DomLyricPlayer } from ".";
 import {
 	createEmphasizeAnimation,
@@ -53,6 +52,8 @@ export class LyricLineEl extends LyricLineBase {
 	private lastLineSize?: [number, number];
 
 	private lastScaleNum = -1;
+	/** 组内滑动等非弹簧缩放系数，与逐行 scale 弹簧在写入样式时相乘。 */
+	private presentationScale = 1;
 
 	private readonly lineHasRubyWords: boolean;
 	private readonly lineHasRomanWords: boolean;
@@ -81,7 +82,10 @@ export class LyricLineEl extends LyricLineBase {
 		this.lineHasRomanWords = this.lyricLine.words.some(
 			(word) => (word.romanWord?.trim().length ?? 0) > 0,
 		);
-		this.element.setAttribute("class", styles.lyricLine);
+		this.element.setAttribute(
+			"class",
+			`${styles.lyricLine} ${styles.lyricLineLeaf}`,
+		);
 		this.element.dataset.amllRole = "line";
 		if (this.lyricLine.isBG) {
 			this.element.classList.add(styles.lyricBgLine);
@@ -243,14 +247,26 @@ export class LyricLineEl extends LyricLineBase {
 		this.brightness.deactivate();
 	}
 
+	/**
+	 * 写入叶子的局部缩放。外层位置由逻辑组通过独立的 CSS translate 写入，
+	 * 这里只负责自身的 scale，两者由浏览器按 translate→scale→transform 顺序合成。
+	 */
 	private rebuildStyle(): void {
-		const style = this.element.style;
-		const currentScale = this.lineTransforms.scale.getCurrentPosition() / 100;
+		const currentScale =
+			(this.lineTransforms.scale.getCurrentPosition() / 100) *
+			this.presentationScale;
 
 		if (Math.abs(currentScale - this.lastScaleNum) >= 0.0001) {
 			this.lastScaleNum = currentScale;
-			style.transform = `scale(${currentScale.toFixed(3)})`;
+			this.element.style.scale = currentScale.toFixed(4);
 		}
+	}
+
+	/** 由逻辑组下发背景滑动的附加缩放，不拥有弹簧或生命周期。 */
+	public setPresentationScale(scale: number): void {
+		if (Math.abs(scale - this.presentationScale) < 0.0001) return;
+		this.presentationScale = scale;
+		this.rebuildStyle();
 	}
 
 	override rebuildElement(): void {
@@ -572,11 +588,8 @@ export class LyricLineEl extends LyricLineBase {
 		const containerWidth = this.balancer?.getContainerWidth(mainStyle) ?? 0;
 		const signature = this.computeMaskSignature(containerWidth, maxEndTime);
 
-		// 若输入未发生变更，则直接复用现有动画。由于销毁并重建逐词动画是该调用路径上性能开销最高的操作，
-		// 且首次显示后的尺寸监听回调所传入的参数与初次完全相同，因此复用机制可避免不必要的重建。
-		if (this.maskAnimator && signature === this.maskSignature) return false;
-		this.maskSignature = signature;
-
+		// 换行平衡只影响布局，不属于遮罩动画生命周期。必须在 maskSignature 早退前执行：
+		// 非动态行没有 splittedWords，字体或行高变化时遮罩签名可能不变，但换行仍需要重算。
 		if (this.balancer && LyricLineBase.wordSegmenter) {
 			this.balancer.balanceLineBreaks(
 				this.lyricPlayer._getIsNonDynamic(),
@@ -585,6 +598,11 @@ export class LyricLineEl extends LyricLineBase {
 				mainStyle,
 			);
 		}
+
+		// 若遮罩输入未发生变更，则直接复用现有动画。由于销毁并重建逐词动画是该调用路径上性能开销最高的操作，
+		// 且首次显示后的尺寸监听回调所传入的参数与初次完全相同，因此复用机制可避免不必要的重建。
+		if (this.maskAnimator && signature === this.maskSignature) return false;
+		this.maskSignature = signature;
 
 		this.maskAnimator?.dispose();
 
@@ -629,7 +647,7 @@ export class LyricLineEl extends LyricLineBase {
 		scale: number = this.scale,
 		opacity: number = this.opacity,
 		blur = 0,
-		delay: Duration = Duration.ZERO,
+		delay: number = 0,
 		mode: LyricLineRenderMode = LyricLineRenderMode.SOLID,
 		inBrightnessWindow = true,
 	): void {
@@ -659,7 +677,7 @@ export class LyricLineEl extends LyricLineBase {
 		}
 	}
 
-	update(delta: Duration = Duration.ZERO): void {
+	update(delta: number = 0): void {
 		if (!this.lyricPlayer.getEnableSpring()) return;
 
 		const scaleMoving = !this.lineTransforms.scale.arrived();

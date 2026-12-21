@@ -5,7 +5,6 @@ import type {
 import type { LyricPlayerBase } from "#lyric/base/index.ts";
 import styles from "#styles/lyric-player.module.css";
 import { Spring } from "#utils/spring.ts";
-import { Duration } from "#utils/time.ts";
 
 /**
  * 底栏组件的 DOM 实现
@@ -84,7 +83,7 @@ export class BottomLineEl implements BottomLine {
 		top: number = this.top,
 		blur = 0,
 		immediate = false,
-		delay: Duration = Duration.ZERO,
+		delay: number = 0,
 	): void {
 		this.top = top;
 
@@ -107,7 +106,7 @@ export class BottomLineEl implements BottomLine {
 	 * 逐帧推进弹簧动画并应用样式
 	 * @param delta 距离上一次调用的时长
 	 */
-	public update(delta: Duration = Duration.ZERO): void {
+	public update(delta: number = 0): void {
 		if (!this.lyricPlayer.getEnableSpring()) return;
 		this.lineTransforms.posY.update(delta);
 		this.rebuildStyle();
