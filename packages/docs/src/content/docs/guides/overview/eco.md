@@ -14,6 +14,13 @@ title: 生态
 
 如果你正在制作音乐播放器，可以将其作为歌词源。你也可以制作逐字歌词并提交到歌词库中。有关提交与使用的相关说明，请转到其 [仓库 wiki](https://github.com/amll-dev/amll-ttml-db/wiki)。
 
+### AMLL Hub
+[AMLL Hub](https://github.com/amll-dev/amll-hub) 是基于 React+Go+Rust 构建的歌词社区。你可以通过此站搜索/获取歌词，查看歌词排行，提交歌词，获取插件等。
+
+![AMLL Hub 截图](./images/hub.png)
+
+其部署在 <https://amllhub.bikonoo.com/> 及 <https://hub.amll.dev/> 上，可以直接访问并开始使用。相关投稿及API文档位于 [文档](https://amllhub.bikonoo.com/docs)。
+
 ### AMLL TTML Tool
 
 [AMLL TTML Tool](https://github.com/amll-dev/amll-ttml-tool) 是基于 React 编写的逐字歌词编辑器，涵盖歌词内容编辑、打轴等功能。歌词库中大部分逐字歌词均使用此工具制作。
