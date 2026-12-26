@@ -1,4 +1,6 @@
-# Seeking and progress alignment
+---
+title: Seeking and Progress Alignment
+---
 
 The player distinguishes two kinds of updates passed to `setCurrentTime(time, isSeek)`: **continuous playback advances** and **seeks**.
 
