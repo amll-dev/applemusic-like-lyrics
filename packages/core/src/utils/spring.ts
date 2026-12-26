@@ -59,6 +59,7 @@ export class Spring {
 		);
 	}
 	setPosition(targetPosition: number): void {
+		this.queuePosition = undefined;
 		this.targetPosition = targetPosition;
 		this.currentPosition = targetPosition;
 		this.currentSolver = () => this.targetPosition;

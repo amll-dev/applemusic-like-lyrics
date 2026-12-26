@@ -7,6 +7,17 @@ const advance = (spring: Spring, frames: number) => {
 	}
 };
 
+describe("Spring position queue", () => {
+	it("discards a delayed target when the position is set immediately", () => {
+		const spring = new Spring();
+		spring.setTargetPosition(120, 100);
+		spring.setPosition(40);
+		expect(spring.arrived()).toBe(true);
+		advance(spring, 500);
+		expect(spring.getCurrentPosition()).toBe(40);
+	});
+});
+
 describe("Spring parameter queue", () => {
 	it("settles once a delayed parameter update is applied", () => {
 		const spring = new Spring();
