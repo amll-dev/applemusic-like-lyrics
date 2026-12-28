@@ -16,7 +16,7 @@
  * [00:00.365]阿难罗昙 阿耨钵昙
  */
 import type { LyricLine } from "../types";
-import { formatTime, parseTime } from "../utils";
+import { formatTime, normalizeTimestamp, parseTime } from "../utils";
 import { parseLys, stringifyLys } from "./lys";
 
 type AttrType = "translatedLyric" | "romanLyric";
@@ -39,28 +39,28 @@ function parseAttr(
 	if (headerIndex === -1) return;
 
 	const timeRegex = /^\[((?:\d+:)*\d+(?:\.\d+)?)\](.*)$/;
-	const attrLines = rawLines
-		.slice(
-			headerMatches[headerIndex].index + 1,
-			headerMatches[headerIndex + 1].index,
-		)
-		.map((line) => line.trim())
-		.filter((line) => line.length > 0)
-		.map((line) => {
-			const match = line.match(timeRegex);
-			if (!match) return null;
-			const [, timeStr, text] = match;
-			const time = parseTime(timeStr);
-			if (Number.isNaN(time)) return null;
-			return { time, text };
-		})
-		.filter((item): item is { time: number; text: string } => item !== null);
-
-	let attrLineIndex = 0;
-	for (const line of lines) {
-		if (attrLines[attrLineIndex]?.time !== line.startTime) continue;
-		line[attr] = attrLines[attrLineIndex].text;
-		attrLineIndex++;
+	// 按时间匹配，而非按顺序逐行匹配，这样一行没有对应歌词时不会影响后面的行
+	// 多行可能同时开始，因此优先匹配上一个匹配行之后的行，以保持原有顺序
+	const matched = new Set<number>();
+	let nextIndex = 0;
+	for (const rawLine of rawLines.slice(
+		headerMatches[headerIndex].index + 1,
+		headerMatches[headerIndex + 1].index,
+	)) {
+		const match = rawLine.trim().match(timeRegex);
+		if (!match) continue;
+		const [, timeStr, text] = match;
+		const time = parseTime(timeStr);
+		const isCandidate = (line: LyricLine, index: number) =>
+			line.startTime === time && !matched.has(index);
+		let index = lines.findIndex(
+			(line, i) => i >= nextIndex && isCandidate(line, i),
+		);
+		if (index === -1) index = lines.findIndex(isCandidate);
+		if (index === -1) continue;
+		lines[index][attr] = text;
+		matched.add(index);
+		nextIndex = index + 1;
 	}
 }
 
@@ -116,7 +116,9 @@ function stringifyAttr(lines: LyricLine[], attr: AttrType): string | null {
 		.map((line) => {
 			const value = line[attr];
 			if (!value) return null;
-			return `[${formatTime(line.startTime)}]${value}`;
+			// LYS 不记录行的开始时间，解析时取第一个单词的开始时间，此处须与其一致
+			const startTime = line.words[0]?.startTime ?? line.startTime;
+			return `[${formatTime(normalizeTimestamp(startTime))}]${value}`;
 		})
 		.filter((line): line is string => line !== null);
 	if (contentLines.length === 0) return null;
