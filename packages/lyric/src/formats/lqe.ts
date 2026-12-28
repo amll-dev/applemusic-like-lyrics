@@ -40,8 +40,9 @@ function parseAttr(
 
 	const timeRegex = /^\[((?:\d+:)*\d+(?:\.\d+)?)\](.*)$/;
 	// 按时间匹配，而非按顺序逐行匹配，这样一行没有对应歌词时不会影响后面的行
-	// 主歌词与背景人声可能同时开始，因此同一时间的文本需要按顺序取用
-	const textsByTime = new Map<number, string[]>();
+	// 多行可能同时开始，因此优先匹配上一个匹配行之后的行，以保持原有顺序
+	const matched = new Set<number>();
+	let nextIndex = 0;
 	for (const rawLine of rawLines.slice(
 		headerMatches[headerIndex].index + 1,
 		headerMatches[headerIndex + 1].index,
@@ -50,14 +51,16 @@ function parseAttr(
 		if (!match) continue;
 		const [, timeStr, text] = match;
 		const time = parseTime(timeStr);
-		const texts = textsByTime.get(time);
-		if (texts) texts.push(text);
-		else textsByTime.set(time, [text]);
-	}
-
-	for (const line of lines) {
-		const text = textsByTime.get(line.startTime)?.shift();
-		if (text !== undefined) line[attr] = text;
+		const isCandidate = (line: LyricLine, index: number) =>
+			line.startTime === time && !matched.has(index);
+		let index = lines.findIndex(
+			(line, i) => i >= nextIndex && isCandidate(line, i),
+		);
+		if (index === -1) index = lines.findIndex(isCandidate);
+		if (index === -1) continue;
+		lines[index][attr] = text;
+		matched.add(index);
+		nextIndex = index + 1;
 	}
 }
 

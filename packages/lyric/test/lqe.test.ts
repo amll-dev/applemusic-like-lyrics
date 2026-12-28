@@ -48,6 +48,19 @@ describe("lqe", () => {
 		expect(lines.map((line) => line.translatedLyric)).toEqual(["T1", "T2"]);
 	});
 
+	it("keeps the order when a line with the same time has no translation", () => {
+		const lines = parseLqe(`[lyrics: format@Lyricify Syllable]
+[4]First(1000,500)
+[5]Second(900,500)
+[4]Third(1000,500)
+
+[translation: format@LRC]
+[00:00.900]T2
+[00:01.000]T3`);
+
+		expect(lines.map((line) => line.translatedLyric)).toEqual(["", "T2", "T3"]);
+	});
+
 	it("round-trips translations when a line starts before its first word", () => {
 		const lines = [1000, 3000, 5000].map((startTime, index) =>
 			createLine({
