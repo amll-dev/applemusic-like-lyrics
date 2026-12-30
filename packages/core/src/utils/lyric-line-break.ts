@@ -34,7 +34,34 @@ const SPACE_BREAK_REWARD_RATIO = 0.4;
  * 比空格更高以便优先一点在标点处换行
  */
 const PUNCTUATION_BREAK_REWARD_RATIO = 0.6;
+/**
+ * 在标点符号处断开时使用的字符集（拉丁与 CJK 通用）
+ */
 const PUNCTUATION_REGEX = /[,;:!?，。；：！？、）】》」』’”)[\]}>~…]$/;
+/**
+ * 在 RTL 行内额外把阿拉伯文标点与右引号计入断行奖励的字符集
+ *
+ * U+060C `،`（阿拉伯逗号）、U+061B `؛`（阿拉伯分号）、U+061F `؟`（阿拉伯问号）
+ * 与 `»` 在拉丁文本里几乎不出现，但在阿拉伯字母体系的行内是最高频的断句位置。
+ *
+ * 该集合只在 {@link CalcBalancedBreaksOptions.rtl} 为真时启用，LTR 行继续沿用
+ * {@link PUNCTUATION_REGEX}，以免改变既有拉丁/CJK 歌词的断行结果。
+ */
+const RTL_PUNCTUATION_REGEX =
+	/[,;:!?،؛؟»，。；：！？、）】》」』’”)[\]}>~…]$/;
+
+/**
+ * 断行计算的额外选项
+ */
+export interface CalcBalancedBreaksOptions {
+	/**
+	 * 当前行是否为从右往左（RTL）排版
+	 *
+	 * 仅在为 `true` 时把阿拉伯文标点计入断行奖励；省略时等价于 LTR，
+	 * 与未引入该选项前的行为完全一致
+	 */
+	rtl?: boolean;
+}
 
 /**
  * 计算平均行长度的断点位置
@@ -42,6 +69,7 @@ const PUNCTUATION_REGEX = /[,;:!?，。；：！？、）】》」』’”)[\]}
  * @param containerWidth 容器可用内容宽度
  * @param fullText 完整的行文本
  * @param segmenter 预创建的 Intl.Segmenter 分词器
+ * @param options 断行选项（目前仅行方向）
  * @returns 需要在其前面插入 `<br>` 的子节点索引数组，升序
  */
 export function calcBalancedBreaks(
@@ -49,11 +77,16 @@ export function calcBalancedBreaks(
 	containerWidth: number,
 	fullText: string,
 	segmenter: Intl.Segmenter,
+	options: CalcBalancedBreaksOptions = {},
 ): number[] {
 	const n = children.length;
 	if (n === 0 || containerWidth <= 0) {
 		return [];
 	}
+
+	const punctuationRegex = options.rtl
+		? RTL_PUNCTUATION_REGEX
+		: PUNCTUATION_REGEX;
 
 	// 计算哪里是 CJK 词组的边界
 	const cjkBoundaries = new Set<number>();
@@ -124,7 +157,7 @@ export function calcBalancedBreaks(
 				const prevChild = children[j - 1];
 
 				// 优先级：标点 > 空格 > CJK 词界 > 单字相邻 CJK 词界 > 普通文本
-				if (PUNCTUATION_REGEX.test(prevChild.text)) {
+				if (punctuationRegex.test(prevChild.text)) {
 					breakPenalty = -(
 						(containerWidth * PUNCTUATION_BREAK_REWARD_RATIO) **
 						2
