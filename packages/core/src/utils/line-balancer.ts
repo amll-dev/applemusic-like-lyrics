@@ -41,12 +41,14 @@ export class LineBalancer {
 		if (containerWidth <= 0) return;
 
 		const styleSignature = this.computeStyleSignature(computedStyle);
+		const isRtl = computedStyle.direction === "rtl";
 		if (isNonDynamic) {
 			this.balanceNonDynamicLineBreaks(
 				containerWidth,
 				computedStyle,
 				wordSegmenter,
 				styleSignature,
+				isRtl,
 			);
 			return;
 		}
@@ -56,6 +58,7 @@ export class LineBalancer {
 			containerWidth,
 			wordSegmenter,
 			styleSignature,
+			isRtl,
 		);
 	}
 
@@ -80,9 +83,15 @@ export class LineBalancer {
 		return this.mainElement.clientWidth - paddingLeft - paddingRight;
 	}
 
-	/** 字体与字形度量输入；即使容器宽度不变，这些值变化也必须使换行缓存失效。 */
+	/**
+	 * 字体、字形度量与行方向输入
+	 *
+	 * 即使容器宽度不变，这些值变化也必须使换行缓存失效；行方向参与签名是因为
+	 * 它决定断行奖励使用的标点字符集
+	 */
 	private computeStyleSignature(style: CSSStyleDeclaration): string {
 		return [
+			style.direction,
 			style.fontFamily,
 			style.fontSize,
 			style.fontStyle,
@@ -102,6 +111,7 @@ export class LineBalancer {
 		adapter: LineBalanceAdapter,
 		wordSegmenter: Intl.Segmenter,
 		styleSignature = "",
+		isRtl = false,
 	): void {
 		const existingBrs = this.mainElement.querySelectorAll("br");
 		if (
@@ -177,6 +187,7 @@ export class LineBalancer {
 				safeContainerWidth,
 				fullText,
 				wordSegmenter,
+				{ rtl: isRtl },
 			);
 
 			if (breaks.length === 0) {
@@ -215,6 +226,7 @@ export class LineBalancer {
 		containerWidth: number,
 		wordSegmenter: Intl.Segmenter,
 		styleSignature: string,
+		isRtl: boolean,
 	): void {
 		const infoToNode: Node[] = [];
 
@@ -276,6 +288,7 @@ export class LineBalancer {
 			dynamicAdapter,
 			wordSegmenter,
 			styleSignature,
+			isRtl,
 		);
 	}
 
@@ -284,6 +297,7 @@ export class LineBalancer {
 		computedStyle: CSSStyleDeclaration,
 		wordSegmenter: Intl.Segmenter,
 		styleSignature: string,
+		isRtl: boolean,
 	): void {
 		const fullText = this.mainElement.textContent ?? "";
 		if (fullText.trim().length === 0) return;
@@ -350,6 +364,7 @@ export class LineBalancer {
 			nonDynamicAdapter,
 			wordSegmenter,
 			styleSignature,
+			isRtl,
 		);
 	}
 }
